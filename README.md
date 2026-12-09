@@ -555,7 +555,10 @@ host/requests.sh gvfs --json
 ```
 
 `--action` and `--maintainer` skip the build-result queries and look the
-threads up in parallel. A request whose only trouble is a failing build is
+threads up in parallel. Approvals are not asks: a comment that only says
+"merge ok", "LGTM", "approved", "ok to merge", "+1" (a short text with no
+question mark) and bot reviews are ignored, and landed or closed requests
+are left out. A request whose only trouble is a failing build is
 not an ask; it shows under `--open` with `ACTION` but not under
 `--action`. In the listing, an ask from a package maintainer (OBS
 bugowner/maintainer, Gitea collaborator or requested reviewer) is labelled

@@ -24,6 +24,8 @@ BASE = {"PATH": os.environ["PATH"], "OBS_USER": "tester",
 def load(path, name, extra_env=None):
     old = dict(os.environ)
     os.environ.update(BASE, **(extra_env or {}))
+    import sys
+    sys.modules.pop("enabler_mode", None)           # MODE is fixed at import
     try:
         spec = importlib.util.spec_from_file_location(f"{name}_{time.time_ns()}", path)
         m = importlib.util.module_from_spec(spec)

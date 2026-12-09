@@ -516,6 +516,28 @@ class DeploymentDefaults(unittest.TestCase):
         self.assertIn('"obs_rounds": int(E.get("OBS_ROUNDS", 2))', txt)
 
 
+class Approvals(unittest.TestCase):
+    def test_approval_text(self):
+        import importlib.util
+        old = dict(os.environ)
+        os.environ.update(BASE_ENV, ENABLER_MODE="unit", ENABLER_RESULTS=os.devnull)
+        try:
+            spec = importlib.util.spec_from_file_location("rq", os.path.join(HERE, "host", "requests.py"))
+            m = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(m)
+        finally:
+            os.environ.clear()
+            os.environ.update(old)
+            import sys
+            sys.modules.pop("enabler_mode", None)   # its MODE is fixed at import
+        for t in ("merge ok", "LGTM", "approved", "ok to merge", "+1", "fine by me",
+                  "looks good", "ship it", "@autobuild-review : approve\n\nLGTM", "ok"):
+            self.assertTrue(m.is_approval(t), t)
+        for t in ("Merge ok, but why does the test fail?", "Why prove at all?",
+                  "Since the suite runs 10 minutes, is this worth it?", ""):
+            self.assertFalse(m.is_approval(t), t)
+
+
 class HostModeSelection(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()

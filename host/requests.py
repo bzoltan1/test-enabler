@@ -48,15 +48,24 @@ ME = E.get("OBS_USER", "")
 # a large value to hand the full thread to the responder.
 MAXTEXT = 300
 BOTS = re.compile(r"(bot|autogits|factory-auto|licensedigger|maintenance-robot|"
-                  r"repo-checker|staging|obs-service|-auto$)", re.I)
+                  r"repo-checker|staging|obs-service|-auto$|legaldb|autobuild)", re.I)
+
+# "merge ok", "LGTM", "@someone: approve", "ok to merge", "+1": an approval
+# is a decision to act on, not an open question. A short text without a
+# question mark made only of approval words is filtered out of the asks.
+APPROVAL_WORDS = {"merge", "ok", "to", "lgtm", "looks", "good", "fine", "by", "me",
+                  "please", "go", "ahead", "and", "ship", "it", "approve", "approved",
+                  "+1", "1"}
+APPROVAL_STRONG = {"merge", "lgtm", "approve", "approved", "ok", "+1", "good", "fine", "ship"}
 
 
-def osc_xml(api, path):
-    r = subprocess.run(["osc", "-A", api, "api", path], capture_output=True, text=True,
-                       timeout=120)
-    if r.returncode != 0:
-        raise RuntimeError(r.stderr.strip()[-200:])
-    return ET.fromstring(r.stdout)
+def is_approval(text):
+    t = (text or "").strip()
+    if not t or len(t) > 300 or "?" in t:
+        return False
+    t = re.sub(r"(?m)^@\S+\s*:?\s*", "", t)          # drop a leading @mention
+    words = re.findall(r"[a-z+0-9]+", t.lower())
+    return bool(words) and set(words) <= APPROVAL_WORDS and bool(set(words) & APPROVAL_STRONG)
 
 
 def gitea_token(host):
@@ -197,6 +206,7 @@ def obs_request(url, with_builds=True):
     mine = [c["when"] for c in comments if c["who"] == ME] + [created]
     human_after = [c for c in comments if c["who"] != ME and not BOTS.search(c["who"] or "")
                    and (c["when"] or "") > max(mine)]
+    human_after = [c for c in human_after if not is_approval(c["text"])]
     declined = [r for r in reviews if r["state"] == "declined"]
     if state == "accepted":
         verdict, why = "LANDED", f"accepted by {st.get('who')} {st.get('when', '')[:10]}"
@@ -256,7 +266,7 @@ def gitea_pr(url, with_checks=True):
     changes = [r for r in latest.values() if r["state"] == "REQUEST_CHANGES"]
     mine = [c["when"] for c in comments if c["who"] == ME] + [pr.get("created_at") or ""]
     human_after = [c for c in comments if c["who"] != ME and not BOTS.search(c["who"] or "")
-                   and c["when"] > max(mine)]
+                   and c["when"] > max(mine) and not is_approval(c["text"])]
     if pr.get("merged"):
         verdict, why = "LANDED", f"merged by {(pr.get('merged_by') or {}).get('login', '?')} " \
                                  f"{(pr.get('merged_at') or '')[:10]}"
@@ -378,7 +388,8 @@ def main():
     if "--action" in sys.argv:
         # a person asked something (comment, changes requested, decline);
         # a failing build or an untouched request is not an ask
-        out = [r for r in out if r.get("asked_comments") or r.get("asked_reviews")]
+        out = [r for r in out if r.get("asked_comments") or r.get("asked_reviews")
+               if r["verdict"] not in ("LANDED", "CLOSED")]
     if "--maintainer" in sys.argv:
         out = [r for r in out if r.get("asked_maintainer")]
     if "--json" in sys.argv:
