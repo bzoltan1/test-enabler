@@ -70,7 +70,7 @@ SUBMIT = {"factory": E.get("SUBMIT_FACTORY", "1") == "1",
 COST_LIMIT_USD = float(E.get("COST_LIMIT_USD", 0) or 0)   # 0 = no limit
 # Total tokens (priced and unpriced) per package: the container models
 # have no price, so the USD limit alone never stops a run.
-TOKEN_LIMIT = int(E.get("TOKEN_LIMIT", 30_000_000))
+TOKEN_LIMIT = int(E.get("TOKEN_LIMIT", 100_000_000))
 # Extra reviewer models run in parallel with the primary reviewer on the
 # same prompt. Their verdicts are recorded for comparison only.
 def shadow_name(model):
