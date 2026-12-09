@@ -24,7 +24,9 @@ sys.path.insert(0, os.path.join(HERE, "bin"))
 import runtimelib  # noqa: E402
 
 BASE_ENV = {"PATH": os.environ["PATH"], "OBS_USER": "tester",
-            "IBS_API": "https://api.ibs.example", "IBS_GITEA": "gitea.ibs.example"}
+            "IBS_API": "https://api.ibs.example", "IBS_GITEA": "gitea.ibs.example",
+            # never read the deployment's enabler.conf from the checkout
+            "ENABLER_CONF": os.devnull}
 
 
 def load_orchestrator(mode, gates):

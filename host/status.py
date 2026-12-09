@@ -1,0 +1,114 @@
+#!/usr/bin/python3
+"""Overview of the enabler containers of this mode and their recorded state.
+
+host/status.sh parses --mode, merges progress.md, then runs this. A run
+counts as done when state.json has "finished", or the container exited.
+Task directories (_curator, _self-review) are not packages and are
+skipped; host/costs.py still prices them.
+"""
+import glob
+import json
+import os
+import subprocess
+from datetime import datetime, timezone
+
+import enabler_mode  # noqa: E402  (strips --mode, picks the mode's results)
+
+RESULTS = os.environ.get("ENABLER_RESULTS") or enabler_mode.RES
+MODE = enabler_mode.MODE
+PREFIX = "te-" if MODE == "unit" else "tf-"
+HUMAN = ("human", "maintainer", "approval", "decision", "tracking reference",
+         "bugzilla", "gate", "review")
+SHORT = {"ready_for_human_review": "needs_review",
+         "limit_review_rounds": "review_limit", "submitted_manual": "manual"}
+
+
+def parse_ts(value):
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def label(outcome, reason):
+    if outcome == "blocked":
+        text = (reason or "").lower()
+        return "needs_human" if any(k in text for k in HUMAN) else "waiting"
+    return SHORT.get(outcome, outcome or "-")
+
+
+def containers():
+    try:
+        raw = subprocess.run(
+            ["podman", "ps", "-a", "--filter", "label=test-enabler=1",
+             "--format", "json"], capture_output=True, text=True, timeout=30).stdout
+        out = {}
+        for c in json.loads(raw or "[]"):
+            # Containers from before the modes have no enabler-mode label: unit.
+            if (c.get("Labels") or {}).get("enabler-mode", "unit") != MODE:
+                continue
+            pkg = (c.get("Labels") or {}).get("package")
+            if not pkg:
+                names = c.get("Names") or []
+                if names and names[0].startswith(PREFIX):
+                    pkg = names[0][len(PREFIX):]
+            if pkg:
+                out[pkg] = c
+        return out
+    except Exception:
+        return {}
+
+
+def rows_for(now, cs):
+    rows = []
+    for path in glob.glob(os.path.join(RESULTS, "*", "state.json")):
+        if os.path.basename(os.path.dirname(path)).startswith("_"):
+            continue
+        try:
+            s = json.load(open(path))
+        except Exception:
+            continue
+        pkg = s.get("package") or os.path.basename(os.path.dirname(path))
+        ph = s.get("phases", {})
+        done = parse_ts(s.get("finished"))
+        c = cs.get(pkg, {})
+        if done is None and c.get("State") == "exited" and c.get("ExitedAt"):
+            done = datetime.fromtimestamp(c["ExitedAt"], tz=timezone.utc)
+
+        def phase(n):
+            x = ph.get(n, {})
+            return (f"{n}:{label(x.get('outcome') or x.get('status', '-'), x.get('reason', ''))} "
+                    f"steps={','.join(x.get('steps_done', []))} "
+                    f"rev={x.get('review_round', 0)} obs={x.get('obs_round', 0)}")
+
+        def dur(start, end):
+            if not start:
+                return "-"
+            secs = max(0, int((end - start).total_seconds()))
+            return f"{secs // 3600:02d}:{secs % 3600 // 60:02d}"
+
+        started = parse_ts(s.get("started"))
+        day = (done or started).astimezone().strftime("%Y-%m-%d") if (done or started) else "-"
+        line = (f"{pkg:18} {label(s.get('outcome', 'running'), s.get('reason', '')):15} "
+                f"{day} - {dur(started, done or now)} "
+                f"{phase('factory')} | {phase('sle')} | calls={s.get('agent_calls')}")
+        rows.append((0 if done else 1, done or now, pkg, line))
+    return rows
+
+
+def main():
+    now = datetime.now(timezone.utc)
+    rows = rows_for(now, containers())
+    rows.sort(key=lambda r: (r[0], r[1], r[2]))
+    running = False
+    for is_running, _, _, line in rows:
+        if is_running and not running:
+            print()
+            running = True
+        print(line)
+
+
+if __name__ == "__main__":
+    main()
