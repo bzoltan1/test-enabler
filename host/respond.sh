@@ -27,41 +27,7 @@ source "$(dirname "$0")/common.sh"
 if [ "$cmd" = post ]; then
   plan=$(ls -d "$RESULTS/$pkg_post"/respond*/reply_plan.json 2>/dev/null | sort -V | tail -1)
   [ -n "$plan" ] || { echo "$pkg_post: no reply draft" >&2; exit 1; }
-  exec python3 - "$plan" "$ENABLER_MODE" <<'PY'
-import json, os, re, subprocess, sys, datetime as dt
-plan_path = sys.argv[1]
-plan = json.load(open(plan_path))
-if plan.get("posted"):
-    sys.exit(f"already posted: {plan_path}")
-if not plan.get("approved"):
-    print("WARNING: the reply review did not approve this draft.")
-text = open(plan["file"]).read().strip()
-print(f"--- reply to {plan['url']}" + (f" (in reply to comment {plan['parent']})" if plan.get("parent") else ""))
-print(text)
-print("---")
-url = plan["url"]
-m = re.search(r"https?://([^/\s]+)/request/show/(\d+)", url)
-if m:
-    api = "https://api.opensuse.org" if "opensuse.org" in m.group(1) else os.environ["IBS_API"]
-    cmd = ["osc", "-A", api, "comment", "create", "-c", text]
-    if plan.get("parent"):
-        cmd += ["-p", str(plan["parent"])]
-    cmd += ["request", m.group(2)]
-else:
-    host, owner, repo, n = re.search(r"https?://([^/\s]+)/([^/\s]+)/([^/\s]+)/pulls/(\d+)", url).groups()
-    login = os.environ.get("OBS_TEA_LOGIN", "opensuse") if host == "src.opensuse.org" \
-        else os.environ["IBS_TEA_LOGIN"]
-    cmd = ["git-obs", "-G", login, "pr", "comment", "-m", text, f"{owner}/{repo}#{n}"]
-x = subprocess.run(cmd, capture_output=True, text=True)
-print((x.stdout + x.stderr).strip()[-400:])
-if x.returncode == 0:
-    plan.update(posted=True, posted_by="person", posted_at=dt.datetime.now(dt.timezone.utc).isoformat())
-    json.dump(plan, open(plan_path, "w"), indent=1)
-    json.dump({"url": url, "when": plan["posted_at"], "text": text},
-              open(os.path.join(os.path.dirname(plan_path), "posted.json"), "w"), indent=1)
-    print("posted")
-sys.exit(x.returncode)
-PY
+  exec python3 "$here/host/respond_post.py" "$plan"
 fi
 
 if [ "$cmd" = list ]; then
@@ -73,19 +39,11 @@ if [ "$cmd" = list ]; then
     [ -e "$h" ] && echo "HUMAN   $(basename "$(dirname "$(dirname "$h")")") $h"
   done
   echo "ACTION items (the responder takes the comment ones; build failures are for you):"
-  python3 - "$here" "$ENABLER_MODE" "$@" <<'PY'
-import json, subprocess, sys
-here, mode, pkgs = sys.argv[1], sys.argv[2], sys.argv[3:]
-# "open" only: listing must not write inbox files.
-out = subprocess.run([sys.executable, f"{here}/host/threads.py", "--mode", mode, "open", *pkgs],
-                     capture_output=True, text=True).stdout
-for line in out.splitlines():
-    r = json.loads(line)
-    if r.get("verdict") == "ACTION":
-        kind = "comment" if r["why"].startswith(("comment by", "changes requested", "declined")) \
-            and "_bot" not in r["why"] and "autogits" not in r["why"] else "build  "
-        print(f"  {kind} {r['package']:22} {r['url']}  {r['why'][:90]}")
-PY
+  python3 "$here/host/threads.py" --mode "$ENABLER_MODE" open "$@" |
+    jq -r 'select(.verdict == "ACTION") |
+      ((if ((.why | startswith("comment by")) or (.why | startswith("changes requested")) or
+            (.why | startswith("declined"))) and (.why | test("_bot|autogits") | not)
+        then "comment" else "build  " end) + " " + .package + "  " + .url)'
   exit 0
 fi
 

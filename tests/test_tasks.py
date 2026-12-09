@@ -17,7 +17,8 @@ import unittest
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(HERE, "bin"))
 BASE = {"PATH": os.environ["PATH"], "OBS_USER": "tester",
-        "IBS_API": "https://api.ibs.example", "IBS_GITEA": "gitea.ibs.example"}
+        "IBS_API": "https://api.ibs.example", "IBS_GITEA": "gitea.ibs.example",
+        "ENABLER_CONF": os.devnull}
 
 
 def load(path, name, extra_env=None):

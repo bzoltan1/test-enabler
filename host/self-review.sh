@@ -47,18 +47,12 @@ for m in ${modes//,/ }; do
   done
   [ -e "$d/$list" ] && head -n 40 "$d/$list" > "$o/$list.head"
   [ -e "$res/index.jsonl" ] && tail -n 300 "$res/index.jsonl" > "$snap/stats/index-$m.jsonl"
-  [ -e "$res/index.jsonl" ] && python3 - "$res/index.jsonl" > "$snap/stats/outcomes-$m.txt" <<'PY'
-import collections, json, sys
-last = {}
-for line in open(sys.argv[1]):
-    try:
-        r = json.loads(line)
-    except ValueError:
-        continue
-    last[r.get("package")] = r.get("outcome")
-for k, v in collections.Counter(last.values()).most_common():
-    print(f"{v:5} {k}")
-PY
+  # outcome counts: the last outcome per package, most common first
+  [ -e "$res/index.jsonl" ] &&
+    jq -s -r 'group_by(.package) | map(last) | group_by(.outcome) |
+              map({n: length, outcome: .[0].outcome}) | sort_by(-.n) |
+              .[] | "\(.n | tostring | (" " * (5 - length)) + .) \(.outcome)"' \
+      "$res/index.jsonl" > "$snap/stats/outcomes-$m.txt"
   for f in REVIEW_REPORT.md REQUESTS.md LEARNINGS_INBOX.md _curator/PROMPT_ISSUES.md; do
     [ -e "$res/$f" ] && cp "$res/$f" "$snap/stats/$m-$(basename "$f")"
   done
