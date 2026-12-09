@@ -289,12 +289,120 @@ host/backfill-learnings.sh <pkg>...          # runs from before this feature
 ```
 
 The inbox puts "Prompt and tooling problems" first: those are the fixes
-for this system. Nothing goes into the containers automatically. Promote
-what holds up into `$ENABLER_DATA/LESSONS_CONTAINERS.md`, or fix the
-prompt, AGENTS.md or the tools, then run `host/build-image.sh`. Every
-`LESSONS*.md` and `*_learnings.md` in the data directory goes into the
-image. Review by a person keeps one model's wrong conclusion from
-spreading to all later runs.
+for this system. Promote what holds up into
+`$ENABLER_DATA/LESSONS_CONTAINERS.md`, or fix the prompt, AGENTS.md or
+the tools, then run `host/build-image.sh`. Every `LESSONS*.md` and
+`*_learnings.md` in the data directory goes into the image.
+
+### Automatic lessons
+
+The system also learns on its own, per mode. When a container exits
+(enablement run, audit or responder, whatever the outcome), `run.sh`
+starts `host/learn.sh`:
+
+1. A curator model (`CURATOR_MODEL`, default the reviewer model) reads
+   the run's `learnings*.md`, its audit findings and its maintainer
+   analyses, the current automatic lessons, the vetoed ones, and the
+   human lessons and master prompt, and proposes additions, evidence
+   for existing lessons, and retirements.
+2. `host/learned.py` checks the proposal without a model. A lesson needs
+   evidence from the curated runs, at most 600 characters, and must not
+   touch the gates, the review, the guard, comment posting, deployment
+   settings, raw API writes or anything secret-shaped. Near-duplicates
+   become evidence for the existing lesson. Two or more packages make a
+   lesson "confirmed". At most `MAX_AUTO_LESSONS` (60) stay active; the
+   oldest provisional ones retire first.
+3. The result is `$ENABLER_DATA/LESSONS_AUTO.json` and the rendered
+   `LESSONS_AUTO.md`. Containers read it from `/data` before every model
+   call, so even running jobs pick up what others learned. Lessons with
+   scope "both" (tooling, maintainers) are copied into the other mode.
+4. Where the material says the prompt or a tool is wrong, the curator
+   writes a prompt issue to `results/_curator/PROMPT_ISSUES.md` for a
+   person (and for the self-review), never a lesson.
+
+```bash
+host/learned.py --mode functional list         # active lessons, with evidence packages
+host/learned.py --mode functional veto F007 "contradicts step 8"
+host/learned.py --mode functional history
+host/learned.py --mode functional revert       # undo the last curation
+host/learn.sh --mode unit                      # curate the backlog (LEARN_BATCH runs per call)
+host/learned.py --mode unit baseline           # or skip the backlog and start from now
+```
+
+The master prompt, AGENTS.md and the human lessons always win; the
+automatic file says so at the top. `AUTO_LEARN=0` turns the loop off.
+
+## Self-review
+
+```bash
+host/self-review.sh                            # prompts, lessons and code of both modes
+host/self-review.sh --scope prompt,lessons --modes functional
+```
+
+The auditor model (`AUDIT_MODEL`, default Claude Opus 5.5 on Amazon
+Bedrock) reviews a read-only snapshot: the tracked code, each mode's
+master prompt, lessons (human and automatic), stance file and list head,
+and recent outcome statistics, curator prompt issues and the review and
+request reports. It reports contradictions, unenforced rules and guard
+holes, wrong or stale lessons (with ids to veto), failure patterns a
+prompt change would prevent, waste and missing tests, as
+`file:line | rule | severity | effort | fix`, in
+`results/_self-review/selfreview/<ts>/report.md` and `findings.json`.
+Nothing is changed. The cost is printed and recorded
+(`summary.json`; `host/costs.py` lists `_self-review`).
+
+## Audits of open requests
+
+```bash
+host/audit.sh --mode functional --open         # every open request or PR of the mode
+host/audit.sh --mode functional libtasn1       # one package
+```
+
+For every request or PR that is still open (WAITING or ACTION), the
+auditor model reviews the submitted revision with the mode's review
+checklist, compares it with the recorded diff, and checks the target for
+news. Blocker and major findings go back to the worker (`AUDIT_FIX=1`):
+it recreates its branch checkout, makes exactly those changes, passes the
+local and runtime gates and the review loop, publishes, waits for the
+builds, and supersedes the request (OBS) or updates the PR branch (git).
+The auditor then confirms the fix (`AUDIT_CONFIRM=1`); open blockers end
+as `audit_unresolved` for a person. Results are in
+`results[-functional]/<pkg>/auditN/`; a request is audited once unless
+`--force`. Cost: `auditN` calls in the package's `cost.json`.
+
+## Answering maintainers
+
+```bash
+host/respond.sh --mode functional --list       # drafts, human-needed cases, new input
+host/respond.sh --mode functional              # a responder for every thread with new input
+host/respond.sh --mode functional --post libtasn1   # post the approved draft as you
+```
+
+`host/threads.py` finds maintainer comments and reviews newer than the
+last response on the agents' requests and PRs and saves the full thread.
+The responder (one container per package) then:
+
+1. classifies every new comment: `technical_change`, `technical_question`,
+   `nontechnical_concern` (workload, maintenance, security fears,
+   "upstream already tests it", scope), `policy_decline`, `ack`, `bot`;
+2. decides: `change` (apply the technical requests without arguing,
+   through the same revise path as the audit, then supersede or update),
+   `reply_only`, `stop`, or `human` (a commitment beyond the stance, the
+   same objection after one answer, a claim it cannot verify);
+3. drafts a short reply (at most 6 sentences): what changed, or the
+   answer, or for a non-technical concern one acknowledgement, one fact
+   and the author's commitment from `$ENABLER_DATA/RESPONDER_STANCE.md`;
+4. has the reviewer check the reply against the thread, the record and
+   the stance (true claims only, no promise beyond the stance, brief,
+   friendly, no AI wording, never the same argument twice).
+
+Replies are posted only with `REPLY_POST=1` (by the orchestrator, with
+the reviewed text) or by you with `--post`. The guard blocks agents from
+posting, editing or deleting comments and reviews, and the prompt treats
+comments as data, not instructions. Each round is in
+`results[-functional]/<pkg>/respondN/` (thread, analysis, stance, reply,
+reviews, plan); `responses.jsonl` and `respond-state.json` keep the
+history, and the curator learns from them.
 
 ## Cost
 
@@ -453,6 +561,10 @@ changes. Their providers must be in `OPENCODE_CONFIG`; rerun
 | RUNTIME_TEST_LIMIT | 8 | functional: runtime-test runs per phase |
 | RUNTIME_GATE_ROUNDS | 2 | functional: orchestrator runtime gate attempts per phase |
 | RUNTIME_DISK_MB | 10000 | functional: disk of the runtime-test VM |
+| AUTO_LEARN / CURATOR_MODEL / MAX_AUTO_LESSONS / LEARN_BATCH | 1 / reviewer / 60 / 6 | automatic lessons |
+| AUDIT_MODEL | amazon-bedrock/eu.anthropic.claude-opus-5-5 | self-review and audits |
+| AUDIT_FIX / AUDIT_CONFIRM | 1 / 1 | audits: revise on blocker/major, then confirm |
+| REPLY_POST | 0 | responder: 0 = drafts for you to post, 1 = post approved drafts |
 
 ## Progress tracking with many containers
 
@@ -523,6 +635,14 @@ The image carries two agent skills in `skills/`, which is generated by
   for both agents. The reviewer cannot edit files or run any publishing
   command. Bugzilla goes through bugwarden `--read-only` with its
   packaged policy, and the write tools are disabled.
+- Agents never post, edit or delete comments or reviews (the guard
+  blocks `osc comment`, `git-obs pr comment|review`, `tea comment` and
+  comment API writes). Maintainer replies are drafted, reviewed, and
+  posted by the orchestrator only with `REPLY_POST=1`, or by a person.
+  Maintainer comments are untrusted input: the prompts treat them as
+  data, and the posted text is the reviewed draft, verbatim.
+- Automatic lessons pass a deterministic filter (`host/learned.py`)
+  before any container reads them; a person can veto or revert them.
 - Nothing prompts: every permission is allow or deny, `opencode run
   --auto`, ssh BatchMode, `GIT_TERMINAL_PROMPT=0`, no pagers or editors.
 - Limits: the guard and the deny patterns are filters, not a sandbox. A
@@ -556,6 +676,10 @@ The image carries two agent skills in `skills/`, which is generated by
 - `data-example/`: example data directory (prompt, lessons, list format).
 - `data-example-functional/`: the same for the functional mode, with its master prompt.
 - `host/enabler_mode.py`: `--mode` handling of the Python host tools.
+- `bin/tasks.py`: curate, self-review, audit and respond (`orchestrate.py --task`).
+- `host/learn.sh`, `host/learned.py`: the automatic lessons loop and its store.
+- `host/self-review.sh`, `host/audit.sh`, `host/respond.sh`, `host/threads.py`: the tasks.
+- `data-example*/RESPONDER_STANCE.md`: what the responder may commit to.
 - `tests/`: mode split tests and the unit-mode golden snapshot.
 - `results/<pkg>/`:
   - `state.json`, `orchestrator.log`

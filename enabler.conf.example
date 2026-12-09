@@ -111,3 +111,21 @@ KEEP_BUILD_ROOT=0
 # below the backend's hard limit so opencode compacts before a large read
 # overflows it.
 MODEL_LIMITS=
+
+# --- tasks: automatic lessons, self-review, audits, maintainer replies ---
+# Curate every finished run's learnings into $ENABLER_DATA/LESSONS_AUTO.md
+# (host/learn.sh, run on container exit). 0 turns it off.
+AUTO_LEARN=1
+# Model that curates the lessons (default: REVIEWER_MODEL), and the most
+# active automatic lessons per mode.
+CURATOR_MODEL=
+MAX_AUTO_LESSONS=60
+# Auditor for host/self-review.sh and host/audit.sh.
+AUDIT_MODEL=amazon-bedrock/eu.anthropic.claude-opus-5-5
+# host/audit.sh: send blocker/major findings back to the worker (1), and
+# let the auditor confirm the revision (1).
+AUDIT_FIX=1
+AUDIT_CONFIRM=1
+# host/respond.sh: 0 = write reviewed reply drafts, a person posts them
+# with host/respond.sh --post PKG; 1 = post approved drafts automatically.
+REPLY_POST=0

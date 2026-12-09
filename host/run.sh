@@ -56,8 +56,9 @@ for pkg in "$@"; do
     continue
   fi
   # When the container exits: merge the result into this mode's
-  # progress.md, keep its stdout in the results directory, then drop the
-  # container and its work volume.
+  # progress.md, keep its stdout in the results directory, drop the
+  # container and its work volume, and curate what the run learned into
+  # the automatic lessons (host/learn.sh; AUTO_LEARN=0 turns it off).
   # Workers name build roots freely (br, br-l156, b1, rb, rbi, ...), so
   # pruning fixed directory names leaks tens of GB per finished job.
   nohup bash -c "podman wait '$name' >/dev/null 2>&1
@@ -65,6 +66,7 @@ for pkg in "$@"; do
     podman logs '$name' > '$RESULTS/$pkg/container.log' 2>&1 || true
     podman rm '$name' >/dev/null 2>&1 || true
     podman volume rm '$vol' >/dev/null 2>&1 || true
+    '$here/host/learn.sh' --mode '$ENABLER_MODE' '$pkg' || true
     echo \"\$(date '+%F %T') $name: log saved, container and work volume removed\"" \
     >> "$RESULTS/sync.log" 2>&1 &
   echo "started $name  (podman logs -f $name; results: $RESULTS/$pkg)"

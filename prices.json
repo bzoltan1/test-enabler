@@ -8,5 +8,11 @@
   },
   "google-vertex/claude-opus-5-5@default": {
     "use_opencode_cost": true
+  },
+  "amazon-bedrock/eu.anthropic.claude-opus-5-5": {
+    "use_opencode_cost": true
+  },
+  "amazon-bedrock/eu.anthropic.claude-sonnet-5-5": {
+    "use_opencode_cost": true
   }
 }

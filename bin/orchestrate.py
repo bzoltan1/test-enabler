@@ -575,6 +575,15 @@ discover a missing target on their own."""
             f = rep.get(k)
             if f and not os.path.exists(f):
                 problems.append(f"{k} {f} does not exist")
+        pc = rep.get("payload_check")
+        if pc and os.path.exists(pc):
+            txt = open(pc, errors="replace").read()
+            if not (re.search(r"^==+ \S", txt, re.M) or
+                    re.search(r"^no other subpackages\b", txt, re.M | re.I)):
+                problems.append(f"{pc} shows no comparison: give one '== <subpackage> ==' "
+                                "section per subpackage other than -tests (base vs new file "
+                                "list, and the differences), or the line 'no other "
+                                "subpackages' when the spec builds only the -tests package")
         for t in rep.get("targets") or []:
             bp = (t or {}).get("branch_project") or ""
             if bp.startswith(f"home:{OBS_USER}") and not bp.startswith(FT_PROJECT_PREFIX):
@@ -861,9 +870,32 @@ class Run(FunctionalMode):
             self.gate(g, False)
 
     # ---------------------------------------------------------------- agents
+    @staticmethod
+    def refresh_auto_lessons():
+        """Copy the machine-curated lessons of this mode into the lessons dir.
+
+        host/learn.sh rewrites /data/LESSONS_AUTO.md after every finished
+        run, so a long run picks up what runs that ended meanwhile learned.
+        """
+        src = "/data/LESSONS_AUTO.md"
+        if not os.path.exists(src):
+            return
+        try:
+            txt = open(src, errors="replace").read()
+            for k in ("OBS_USER", "IBS_API", "IBS_GITEA", "IBS_TEA_LOGIN", "OBS_TEA_LOGIN"):
+                txt = txt.replace(f"@{k}@", E.get(k, ""))
+            os.makedirs(LESSONS, exist_ok=True)
+            tmp = f"{LESSONS}/.LESSONS_AUTO.md.tmp"
+            with open(tmp, "w") as f:
+                f.write(txt)
+            os.replace(tmp, f"{LESSONS}/LESSONS_AUTO.md")
+        except OSError:
+            pass
+
     def agent(self, who, message, phase, step, session=None, final=False):
         if not final:
             self.check_deadline()
+        self.refresh_auto_lessons()
         with self.lock:
             self.state["agent_calls"] += 1
             n = self.state["agent_calls"]
@@ -1872,45 +1904,22 @@ of tool steps you can only reply in text). End with: REVIEW WRITTEN."""
         self.ph(phase)["steps_done"].append(step)
         self.save()
 
-    def run_phase(self, phase):
+    def target_of(self, phase):
+        """factory or sle: the submission target a phase works for."""
+        return self.ph(phase).get("target", phase)
+
+    def build_loop(self, phase):
+        """Wait for the published change to build; fix new failures in rounds.
+
+        Returns the last build result rows.
+        """
         ph = self.ph(phase)
-        if ph["status"] in ("finished",):
-            return ph["outcome"]
-        ph["status"] = "running"
-        self.save()
-        self.close_all_gates()
-
-        if not self.done(phase, "implement"):
-            self.worker(phase, "implement", self.msg_implement(phase), new_session=True)
-            rep = self.get_report(phase, "implement", "Finish the steps and write the report.")
-            self.mark(phase, "implement")
-        rep = self.read_json(f"{self.phase_dir(phase)}/report.json")
-        if rep.get("outcome") != "ready":
-            rep = self.verify_claim(phase, rep)
-        if rep.get("outcome") != "ready":
-            raise Stop(rep.get("outcome"), rep.get("reason", ""))
-
-        if not self.done(phase, "review"):
-            self.review_loop(phase, "initial review before anything is committed or pushed")
-            self.mark(phase, "review")
-
-        if FUNCTIONAL and not self.done(phase, "runtime_gate"):
-            self.runtime_gate(phase)
-            self.mark(phase, "runtime_gate")
-
-        if not self.done(phase, "publish"):
-            if phase == "factory" and SUBMIT["factory"] and rep.get("workflow") == "git":
-                self.gate("submit_factory")
-            self.worker(phase, "publish", self.msg_publish(phase))
-            self.close_all_gates()
-            rep = self.get_report(phase, "publish", "Publish and fill build_targets.")
-            self.mark(phase, "publish")
-
         rows = []
         while not self.done(phase, "builds_green"):
             rep = self.read_json(f"{self.phase_dir(phase)}/report.json")
             if not rep.get("build_targets"):
-                if (rep.get("workflow") == "git" and not SUBMIT[phase]) or rep.get("no_build_reason"):
+                if (rep.get("workflow") == "git" and not SUBMIT[self.target_of(phase)]) \
+                        or rep.get("no_build_reason"):
                     self.log(f"no build project: {rep.get('no_build_reason') or 'git dry run, no PR'}")
                     break
             rows, pending, out = self.wait_builds(phase, rep)
@@ -1957,6 +1966,43 @@ of tool steps you can only reply in text). End with: REVIEW WRITTEN."""
                 self.runtime_gate(phase)
             self.worker(phase, f"pushfix{rnd}", self.msg_push_fix(phase))
             self.close_all_gates()
+        return rows
+
+    def run_phase(self, phase):
+        ph = self.ph(phase)
+        if ph["status"] in ("finished",):
+            return ph["outcome"]
+        ph["status"] = "running"
+        self.save()
+        self.close_all_gates()
+
+        if not self.done(phase, "implement"):
+            self.worker(phase, "implement", self.msg_implement(phase), new_session=True)
+            rep = self.get_report(phase, "implement", "Finish the steps and write the report.")
+            self.mark(phase, "implement")
+        rep = self.read_json(f"{self.phase_dir(phase)}/report.json")
+        if rep.get("outcome") != "ready":
+            rep = self.verify_claim(phase, rep)
+        if rep.get("outcome") != "ready":
+            raise Stop(rep.get("outcome"), rep.get("reason", ""))
+
+        if not self.done(phase, "review"):
+            self.review_loop(phase, "initial review before anything is committed or pushed")
+            self.mark(phase, "review")
+
+        if FUNCTIONAL and not self.done(phase, "runtime_gate"):
+            self.runtime_gate(phase)
+            self.mark(phase, "runtime_gate")
+
+        if not self.done(phase, "publish"):
+            if phase == "factory" and SUBMIT["factory"] and rep.get("workflow") == "git":
+                self.gate("submit_factory")
+            self.worker(phase, "publish", self.msg_publish(phase))
+            self.close_all_gates()
+            rep = self.get_report(phase, "publish", "Publish and fill build_targets.")
+            self.mark(phase, "publish")
+
+        rows = self.build_loop(phase)
 
         if not self.done(phase, "finalize"):
             if SUBMIT[phase]:
@@ -2213,6 +2259,9 @@ def exit_code(outcome):
 
 
 def main():
+    if "--task" in sys.argv:
+        import tasks
+        sys.exit(tasks.main(sys.modules[__name__], sys.argv[1:]))
     ap = argparse.ArgumentParser()
     ap.add_argument("package")
     ap.add_argument("--phases", default=E.get("PHASES", "factory,sle"))

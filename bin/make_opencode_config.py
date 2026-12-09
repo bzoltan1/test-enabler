@@ -96,6 +96,20 @@ cfg = {
         },
     },
 }
+# The auditor (self-review, package audits) and the curator (automatic
+# lessons) are read only like the reviewer: they write their output file
+# with a heredoc and cannot edit, commit, push or submit.
+audit_model = os.environ.get("AUDIT_MODEL") or reviewer
+curator_model = os.environ.get("CURATOR_MODEL") or reviewer
+for name, model, desc, steps in (
+        ("auditor", audit_model, "Independent auditor of a change or of the system, read only",
+         int(os.environ.get("AUDIT_MAX_STEPS", 250))),
+        ("curator", curator_model, "Curates run learnings into lessons, read only",
+         int(os.environ.get("CURATOR_MAX_STEPS", 120)))):
+    cfg["agent"][name] = dict(cfg["agent"]["reviewer"], model=model, description=desc,
+                              steps=steps,
+                              permission=json.loads(json.dumps(cfg["agent"]["reviewer"]["permission"])))
+
 # Context/output limits for models the provider config does not describe
 # (MODEL_LIMITS="provider/model=context:output,..."). Without them opencode
 # never compacts and a long review hits the backend's hard limit.
@@ -110,7 +124,7 @@ for item in [x.strip() for x in os.environ.get("MODEL_LIMITS", "").split(",") if
 # Shadow verdicts stay out of the real run: the worker and the primary
 # reviewer may not read them (or the shadows' result views).
 NO_SHADOW = {"*shadow-*": "deny"}
-for a in ("worker", "reviewer"):
+for a in ("worker", "reviewer", "auditor", "curator"):
     perm = cfg["agent"][a]["permission"]
     for k in ("read", "glob", "grep", "list", "external_directory"):
         perm[k] = {"*": "allow", **NO_SHADOW}

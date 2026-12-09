@@ -6,6 +6,8 @@ Installed as /opt/enabler/guard/{osc,git,git-obs,tea}. It blocks:
 - request creation until the orchestrator opened the gate for that
   target (after review approval; SLE only after the Factory request)
 - request accept/decline and other maintainer actions, always
+- posting, editing or deleting comments: replies are drafted, reviewed and
+  posted by the orchestrator (or by a person), never by an agent
 - work of the other mode: the functional-test mode (ENABLER_MODE=
   functional) writes only home:$OBS_USER:branches:installed-tests:*
   projects and installed-tests* git branches; the unit mode never
@@ -194,6 +196,9 @@ def osc(args):
             block(f"'osc {cmd}' may only delete one package in "
                   f"home:{USER}:branches:<project>, not a project")
         check_mode_project(pos[0], "'osc rdelete'")
+    if cmd == "comment" and (pos[:1] or [""])[0] in ("create", "delete", "edit"):
+        block(f"'osc comment {pos[0]}': agents do not post comments. Write the reply "
+              "draft file named in your instructions; the orchestrator posts it after review")
     if cmd in ("rq", "request", "review"):
         sub = pos[0] if pos else ""
         if sub in ("accept", "decline", "reopen", "approve", "setincident",
@@ -321,6 +326,27 @@ def gitea_cli(prog, args):
     if any(a in ("-h", "--help") for a in args) or (args and args[0] == "help"):
         os.execv(REAL[prog], [prog] + args)
     joined = " ".join(args)
+    # The subcommand words, not option values: a PR description may
+    # contain the word "comment".
+    words, skip = [], False
+    for x in args:
+        if skip:
+            skip = False
+        elif x in ("-G", "--gitea-login", "--gitea-config", "-m", "--message", "--title",
+                   "--description", "-d", "--login", "-l", "--repo", "-r", "-o", "--output"):
+            skip = True
+        elif not x.startswith("-"):
+            words.append(x)
+    sub = words[:2]
+    if (sub[:1] and sub[0] in ("comment", "comments")) or \
+            (len(sub) == 2 and sub[0] in ("pr", "pull", "pulls") and
+             sub[1] in ("comment", "comments", "review", "approve", "reject")):
+        block(f"'{prog} {joined[:60]}': agents do not post comments or reviews. Write the "
+              "reply draft file named in your instructions; the orchestrator posts it")
+    if re.search(r"(^|\s)api(\s|$)", joined) and \
+            re.search(r"(-X|--method)[ =]?(POST|PUT|PATCH|DELETE)", joined, re.I) and \
+            re.search(r"/(comments|reviews)\b", joined):
+        block(f"'{prog} api' comment or review writes are not allowed for agents")
     creating = re.search(r"\b(pr|pulls?)\s+(create|new|open)\b", joined) or \
         re.search(r"\b(pr|pulls?)\s+(merge|approve|close)\b", joined)
     if creating:

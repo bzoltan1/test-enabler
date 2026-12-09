@@ -72,7 +72,7 @@ def package_costs(rdir, prices):
         pass
     calls, total = [], {"usd": 0.0, "unpriced_tokens": 0, "by_model": {}}
     for f in sorted(glob.glob(os.path.join(rdir, "agent-logs", "*.jsonl"))):
-        m = re.match(r"(\d+)-([a-z]+)-(.+)-(worker|reviewer|shadow-[a-z0-9-]+)\.jsonl$", os.path.basename(f))
+        m = re.match(r"(\d+)-([a-z0-9]+)-(.+)-(worker|reviewer|auditor|curator|shadow-[a-z0-9-]+)\.jsonl$", os.path.basename(f))
         if not m:
             continue
         role = m.group(4)

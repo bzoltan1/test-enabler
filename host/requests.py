@@ -40,6 +40,9 @@ import enabler_mode  # noqa: E402  (strips --mode from sys.argv)
 RES = enabler_mode.RES
 E = os.environ
 ME = E.get("OBS_USER", "")
+# Comment and review texts are cut for the listing; host/threads.py sets
+# a large value to hand the full thread to the responder.
+MAXTEXT = 300
 BOTS = re.compile(r"(bot|autogits|factory-auto|licensedigger|maintenance-robot|"
                   r"repo-checker|staging|obs-service|-auto$)", re.I)
 
@@ -111,13 +114,14 @@ def obs_request(url):
                 (f"{r.get('by_project')}/{r.get('by_package')}" if r.get("by_package")
                  else r.get("by_project")),
                 "state": r.get("state"), "who": r.get("who"), "when": r.get("when"),
-                "comment": (r.findtext("comment") or "").strip()[:300]}
+                "comment": (r.findtext("comment") or "").strip()[:MAXTEXT]}
                for r in x.findall("review")]
     comments = []
     try:
         for c in osc_xml(api, f"/comments/request/{rid}").findall("comment"):
-            comments.append({"who": c.get("who"), "when": c.get("when"),
-                             "text": (c.text or "").strip()[:300]})
+            comments.append({"id": c.get("id"), "parent": c.get("parent"),
+                             "who": c.get("who"), "when": c.get("when"),
+                             "text": (c.text or "").strip()[:MAXTEXT]})
     except Exception:
         pass
     act = x.find("action")
@@ -171,11 +175,11 @@ def gitea_pr(url):
     host, org, repo, n = re.search(r"https?://([^/]+)/([^/]+)/([^/]+)/pulls/(\d+)", url).groups()
     base = f"/repos/{org}/{repo}"
     pr = gitea(host, f"{base}/pulls/{n}")
-    reviews = [{"by": r["user"]["login"], "state": r["state"], "when": r.get("submitted_at"),
-                "comment": (r.get("body") or "").strip()[:300]}
+    reviews = [{"id": r.get("id"), "by": r["user"]["login"], "state": r["state"],
+                "when": r.get("submitted_at"), "comment": (r.get("body") or "").strip()[:MAXTEXT]}
                for r in gitea(host, f"{base}/pulls/{n}/reviews") if r.get("state") != "PENDING"]
-    comments = [{"who": c["user"]["login"], "when": c["created_at"],
-                 "text": (c.get("body") or "").strip()[:300]}
+    comments = [{"id": c.get("id"), "who": c["user"]["login"], "when": c["created_at"],
+                 "text": (c.get("body") or "").strip()[:MAXTEXT]}
                 for c in gitea(host, f"{base}/issues/{n}/comments")]
     status = {}
     try:

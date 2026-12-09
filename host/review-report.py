@@ -63,7 +63,7 @@ def rounds(rdir, prices):
     out = {}
     build_round = {}
     for f in sorted(glob.glob(f"{rdir}/agent-logs/*.jsonl")):
-        m = re.match(r"(\d+)-([a-z]+)-(.+)-(worker|reviewer|shadow-[a-z0-9-]+)\.jsonl$", os.path.basename(f))
+        m = re.match(r"(\d+)-([a-z0-9]+)-(.+)-(worker|reviewer|auditor|curator|shadow-[a-z0-9-]+)\.jsonl$", os.path.basename(f))
         if not m:
             continue
         n, phase, step, who = int(m.group(1)), m.group(2), m.group(3), m.group(4)

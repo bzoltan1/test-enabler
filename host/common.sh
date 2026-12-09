@@ -26,7 +26,8 @@ if [ ! -r "$conf" ]; then
   exit 64
 fi
 # Variables set in the environment win over enabler.conf for these.
-_override=(SHADOW_REVIEWERS WORKER_MODEL REVIEWER_MODEL MODEL_LIMITS SHADOW_MAX_STEPS BUILD_WAIT_HOURS TARGET_GRACE_HOURS BUILD_CHURN_LIMIT BUILD_SLOTS KEEP_BUILD_ROOT ENABLER_MODE)
+_override=(SHADOW_REVIEWERS WORKER_MODEL REVIEWER_MODEL MODEL_LIMITS SHADOW_MAX_STEPS BUILD_WAIT_HOURS TARGET_GRACE_HOURS BUILD_CHURN_LIMIT BUILD_SLOTS KEEP_BUILD_ROOT ENABLER_MODE
+           AUDIT_MODEL CURATOR_MODEL REPLY_POST AUTO_LEARN MAX_AUTO_LESSONS AUDIT_FIX AUDIT_CONFIRM)
 declare -A _env
 for v in "${_override[@]}"; do [ -n "${!v+x}" ] && _env[$v]=${!v}; done
 set -a
@@ -48,6 +49,13 @@ ENV_ARGS=(-e OBS_USER="$OBS_USER" -e GIT_NAME="$GIT_NAME" -e GIT_EMAIL="$GIT_EMA
           -e BUILD_CHURN_LIMIT="${BUILD_CHURN_LIMIT:-3}" -e BUILD_SLOTS="${BUILD_SLOTS:-2}"
           -e SHADOW_MAX_STEPS="${SHADOW_MAX_STEPS:-120}" -e REVIEWER_MAX_STEPS="${REVIEWER_MAX_STEPS:-200}"
           -e AWS_REGION="${AWS_REGION:-eu-central-1}")
+# Models and switches of the tasks (self-review, audit, respond, curate).
+AUDIT_MODEL=${AUDIT_MODEL:-amazon-bedrock/eu.anthropic.claude-opus-5-5}
+CURATOR_MODEL=${CURATOR_MODEL:-$REVIEWER_MODEL}
+ENV_ARGS+=(-e AUDIT_MODEL="$AUDIT_MODEL" -e CURATOR_MODEL="$CURATOR_MODEL"
+           -e REPLY_POST="${REPLY_POST:-0}" -e MAX_AUTO_LESSONS="${MAX_AUTO_LESSONS:-60}"
+           -e AUDIT_FIX="${AUDIT_FIX:-1}" -e AUDIT_CONFIRM="${AUDIT_CONFIRM:-1}"
+           -e AUDIT_MAX_STEPS="${AUDIT_MAX_STEPS:-250}")
 
 # --- mode ---------------------------------------------------------------
 ENABLER_MODE=${_mode_flag:-${ENABLER_MODE:-unit}}
@@ -113,7 +121,8 @@ done
 # Bedrock models read short-lived role credentials that host/aws-refresh.sh
 # keeps current; a secret would be frozen at creation and expire in 1 h.
 USES_BEDROCK=0
-case "$WORKER_MODEL $REVIEWER_MODEL ${SHADOW_REVIEWERS:-}" in
+# TASK_MODELS: models a task script uses besides the worker and reviewer.
+case "$WORKER_MODEL $REVIEWER_MODEL ${SHADOW_REVIEWERS:-} ${TASK_MODELS:-}" in
   *amazon-bedrock/*) USES_BEDROCK=1 ;;
 esac
 AWS_CREDS_DIR=${AWS_CREDS_DIR:-$HOME/.cache/test-enabler/aws}
@@ -142,4 +151,41 @@ if left < 300:
     sys.exit(f"Bedrock credentials expire in {int(left)} s; the refresher is failing "
              "(see aws-refresh.log; usually: bedrock login)")
 PY
+}
+
+# A detached task container for one package (audit, respond): the claim is
+# the container name; on exit its log is kept, the container and its work
+# volume are removed and the learnings are curated.
+#   start_task KIND PKG ARGS...   (KIND: a=audit, r=respond)
+start_task() {
+  local kind=$1 pkg=$2; shift 2
+  local name="$CPREFIX$kind-${pkg//[^A-Za-z0-9_.-]/_}" vol="$CPREFIX$kind-work-${pkg//[^A-Za-z0-9_.-]/_}"
+  local main other
+  main=$(cname "$pkg"); other=$(other_cname "$pkg")
+  for c in "$main" "$other" "${CPREFIX}a-${pkg//[^A-Za-z0-9_.-]/_}" "${CPREFIX}r-${pkg//[^A-Za-z0-9_.-]/_}"; do
+    if [ "$(podman inspect -f '{{.State.Running}}' "$c" 2>/dev/null)" = true ]; then
+      echo "$name: not started, $c is running on $pkg" >&2
+      return 1
+    fi
+  done
+  podman rm "$name" >/dev/null 2>&1 || true
+  mode_mounts "$pkg"
+  podman run -d --name "$name" --label test-enabler=1 --label package="$pkg" \
+    --label enabler-mode="$ENABLER_MODE" --label enabler-task="$kind" \
+    --userns=keep-id:uid=1000,gid=1000 --device /dev/kvm \
+    "${SECRET_ARGS[@]}" -v "$vol:/work" -v "$RESULTS:/results" -v "$data:/data:ro" \
+    "${MODE_ARGS[@]}" "${ENV_ARGS[@]}" \
+    -e SUBMIT_FACTORY="${SUBMIT_FACTORY:-1}" -e SUBMIT_SLE="${SUBMIT_SLE:-0}" \
+    -e LOCAL_BUILD_LIMIT="${LOCAL_BUILD_LIMIT:-12}" -e REVIEW_ROUNDS="${REVIEW_ROUNDS:-4}" \
+    -e OBS_ROUNDS="${OBS_ROUNDS:-4}" -e BUILD_MEMORY="${BUILD_MEMORY:-8192}" \
+    -e BUILD_JOBS="${BUILD_JOBS:-4}" -e BUILD_DISK_MB="${BUILD_DISK_MB:-20000}" \
+    -e RUNTIME_TEST_LIMIT="${RUNTIME_TEST_LIMIT:-8}" -e RUNTIME_GATE_ROUNDS="${RUNTIME_GATE_ROUNDS:-2}" \
+    -e COST_LIMIT_USD="${COST_LIMIT_USD:-0}" -e XDG_DATA_HOME=/work/.local/share \
+    localhost/test-enabler:latest run "$@" "$pkg" >/dev/null || return 1
+  nohup bash -c "podman wait '$name' >/dev/null 2>&1
+    podman logs '$name' > '$RESULTS/$pkg/task-$kind-\$(date +%Y%m%dT%H%M%S).log' 2>&1 || true
+    podman rm '$name' >/dev/null 2>&1 || true
+    podman volume rm '$vol' >/dev/null 2>&1 || true
+    '$here/host/learn.sh' --mode '$ENABLER_MODE' '$pkg' || true" >> "$RESULTS/sync.log" 2>&1 &
+  echo "started $name  (podman logs -f $name)"
 }

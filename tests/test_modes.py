@@ -138,8 +138,9 @@ class FunctionalReport(unittest.TestCase):
         open(f"{pd}/logs/build.log", "w").write(
             "Wrote: /home/abuild/rpmbuild/RPMS/x86_64/examplepkg-tests-1-0.x86_64.rpm\n")
         open(f"{pd}/logs/runtime.log", "w").write(RUNTIME_LOG.format(p=5, f=0, rc=0))
-        for f in ("change.diff", "payload.diff", "tests-filelist.txt"):
+        for f in ("change.diff", "tests-filelist.txt"):
             open(f"{pd}/{f}", "w").write("x")
+        open(f"{pd}/payload.diff", "w").write("== examplepkg ==\n(identical file list)\n")
         self.co, self.rpms = co, rpms
         self.good = {
             "outcome": "ready", "tests_subpackage": "examplepkg-tests", "pattern": "E+D+F",
@@ -165,6 +166,12 @@ class FunctionalReport(unittest.TestCase):
         self.assertEqual(self.o.FIX_ORDER, "/data/tests_fix_order.csv")
 
     def test_good_report(self):
+        self.assertEqual(self.problems(), [])
+
+    def test_empty_payload_check_rejected(self):
+        open(f"{self.pd}/payload.diff", "w").write("")
+        self.assertTrue(any("shows no comparison" in x for x in self.problems()))
+        open(f"{self.pd}/payload.diff", "w").write("No other subpackages\n")
         self.assertEqual(self.problems(), [])
 
     def test_count_must_match_the_log(self):
@@ -316,8 +323,10 @@ class Guard(unittest.TestCase):
         cls.bin = f"{cls.tmp}/guard"
         os.makedirs(cls.bin)
         open(f"{cls.bin}/guard.py", "w").write(g)
-        for n in ("osc", "git"):
+        for n in ("osc", "git", "git-obs"):
             os.symlink("guard.py", f"{cls.bin}/{n}")
+        open(f"{real}/git-obs", "w").write("#!/bin/sh\necho REAL git-obs \"$@\"\n")
+        os.chmod(f"{real}/git-obs", 0o755)
         os.chmod(f"{cls.bin}/guard.py", 0o755)
         cls.gates = f"{cls.tmp}/gates"
         os.makedirs(cls.gates)
@@ -423,6 +432,18 @@ class Guard(unittest.TestCase):
         self.blocked("functional", "git", "push", "origin", "main", FAKE_URL=url)
         self.blocked("functional", "git", "push", "origin", FAKE_URL=url, FAKE_BRANCH="main")
         self.blocked("functional", "git", "push", "--all", "origin", FAKE_URL=url)
+
+    def test_agents_never_post_comments(self):
+        for mode in ("unit", "functional"):
+            self.blocked(mode, "osc", "comment", "create", "-c", "hi", "request", "1")
+            self.blocked(mode, "osc", "-A", "https://api.ibs.example", "comment", "delete", "5")
+            self.ok(mode, "osc", "comment", "list", "request", "1")
+            self.blocked(mode, "git-obs", "-G", "opensuse", "pr", "comment", "-m", "x", "a/b#1")
+            self.blocked(mode, "git-obs", "pr", "review", "a/b#1")
+            self.blocked(mode, "git-obs", "api", "-X", "POST", "/repos/a/b/issues/1/comments")
+            self.ok(mode, "git-obs", "pr", "show", "a/b#1")
+            self.ok(mode, "git-obs", "api", "/repos/a/b/issues/1/comments")
+            self.ok(mode, "git-obs", "pr", "set", "a/b#1", "--description", "see the comment above")
 
     def test_submission_gate_still_closed(self):
         self.blocked("functional", "osc", "sr", "-m", "x", "graphics",
