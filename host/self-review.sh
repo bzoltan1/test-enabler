@@ -25,9 +25,13 @@ ts=$(date -u +%Y%m%dT%H%M%SZ)
 R=$UNIT_RESULTS/_self-review/selfreview/$ts
 snap=$R/snapshot
 mkdir -p "$snap/repo" "$snap/stats"
-# Tracked and new files only: no enabler.conf, results, skills or caches.
-# Tracked files deleted in the working tree are skipped.
-(cd "$here" && git ls-files -z --cached --others --exclude-standard |
+# The code only: tracked files, plus new files that are not committed yet
+# in the code directories. Not enabler.conf, results, skills, caches or
+# other work kept in the checkout. Tracked files deleted in the working
+# tree are skipped.
+code_dirs=(bin host guard agent data-example data-example-functional tests skills-src list-tools)
+(cd "$here" && { git ls-files -z --cached
+                 git ls-files -z --others --exclude-standard -- "${code_dirs[@]}"; } |
   while IFS= read -r -d '' f; do [ -f "$f" ] && printf '%s\0' "$f"; done |
   tar --null -T - -cf -) | tar -xf - -C "$snap/repo"
 for m in ${modes//,/ }; do
