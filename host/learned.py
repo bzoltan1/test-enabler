@@ -189,8 +189,9 @@ def evidence_ok(ev, allowed):
 # lessons talk about -tests subpackages and runtime-test, the unit ones
 # about %check.
 MODE_TERMS = {
-    "unit": re.compile(r"runtime-test|(?<!\w)-tests\b|installed-tests|tests_subpackage|"
-                       r"libexecdir.*tests|SUMMARY: pass|runtime gate|runtime_gate", re.I),
+    "unit": re.compile(r"(?<!\w)(?:-tests subpackage|installed-tests|tests_subpackage)|"
+                       r"(?:-tests|installed-tests|tests_subpackage)[^.]{0,40}\b(?:RPM|package)\b|"
+                       r"SUMMARY: pass|runtime gate|libexecdir[^.]*tests", re.I),
     "functional": re.compile(r"enable (the |upstream )?unit tests? in %check|"
                              r"%check.{0,30}BUILD_TESTING|testresults flavor|"
                              r"make check.{0,30}\(unit|the unit suite\)", re.I),

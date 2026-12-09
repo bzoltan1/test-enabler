@@ -135,6 +135,16 @@ class AutoLessons(unittest.TestCase):
         _, st = self.apply(add=[self.lesson("Use chrpath to strip RUNPATH.", scope="both")])
         self.assertEqual(len(json.load(open(f"{self.unit}/LESSONS_AUTO.json"))["lessons"]), 1)
 
+    def test_general_lesson_mentioning_tools_is_kept(self):
+        _, st = self.apply(add=[self.lesson(
+            "Do not start a long local-build or runtime-test as nohup & in a tool call.")])
+        self.assertEqual(len(st["lessons"]), 1)
+        # A -tests lesson is functional only: scope both must not copy it to unit
+        _, st = self.apply(add=[self.lesson(
+            "The -tests subpackage must require every tool its runner calls.", scope="both")])
+        self.assertEqual(len(st["lessons"]), 2)
+        self.assertEqual(json.load(open(f"{self.unit}/LESSONS_AUTO.json"))["lessons"], [])
+
     def test_recheck_reports_unless_vetoed(self):
         self.apply(add=[self.lesson("Use chrpath to strip RUNPATH.", scope="both")])
         st = json.load(open(f"{self.unit}/LESSONS_AUTO.json"))
