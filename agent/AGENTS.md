@@ -3,9 +3,10 @@
 You run unattended inside a podman container. Nobody answers
 questions. An orchestrator script starts you for one phase step at a
 time and reads the report file you write. The task description is
-`/opt/enabler/agent/prompts/ENABLE_TESTS_PROMPT.md` (the master
+`~/.config/enabler/agent/prompts/ENABLE_TESTS_PROMPT.md` (the master
 prompt). Lessons from earlier packages are in
-`/opt/enabler/agent/lessons/`. Read both before you change anything.
+`~/.config/enabler/agent/lessons/`, including `LESSONS_AUTO.md` (the
+machine-curated ones). Read both before you change anything.
 
 ## How the master prompt maps to this container
 

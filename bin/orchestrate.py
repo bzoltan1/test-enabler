@@ -355,8 +355,10 @@ Check at least:
    rule: about half).
 6. The change is minimal: only the -tests change, no Group tag or
    spec-cleaner churn, no unrelated edits, guards correct for shared
-   specs (suse_version > 1500 when Leap 15 / SLE 15 build from the
-   spec), no debug left.
+   specs (suse_version > 1500 only when Leap 15 / SLE 15 build from the
+   spec), no debug left. A test-only patch may change install paths and
+   test-data defines only; it is named in .changes and changes no library
+   or tool behaviour.
 7. History: an earlier -tests package or installed-tests switch that
    was dropped was found, and its reason checked.
 8. .changes entry and request message: short, plain, 67 and 72
