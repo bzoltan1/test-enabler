@@ -171,3 +171,28 @@ entries. Upstream PR 2926. See `needs-upstream/openexr.md`.
   The old request becomes `superseded by <new-id>`. Get the md5 from `osc log`.
 - Run one independent review pass before calling it done. It caught the dead
   `reference/` payload that both the build and the runtime test missed.
+
+## When the suite already runs in %check
+
+The ImageMagick request shipped the PerlMagick suite as an `ImageMagick-tests`
+subpackage. That suite already runs in the package `%check`, so the subpackage
+replayed the same unit level assertions and the maintainer declined it for
+that reason. The decline is valid. Packaging a smoke or unit level suite that
+already runs at build time is often not worth a new subpackage and its
+maintenance.
+
+Before packaging, read the spec `%check` and prove the proposed suite adds
+coverage the build does not already run. For ImageMagick the valuable part is
+the CLI harness under `tests/`, which drives the installed `magick` tool. It
+was deferred because it needs a `common.shi` shim and the `check_PROGRAMS`
+helpers. Shipping only the PerlMagick copy was the weak half.
+
+The source tree is still the right input for osado work. When a maintainer
+refuses a subpackage, the useful alternative is a QE owned openQA test that
+installs the package and runs the upstream suite in the real environment. Do
+not argue that the environment differs. Show the test and own it.
+
+Response rules for a decline like this. The maintainer sees one SR and has no
+knowledge of our queue or campaign. Never mention a list or a queue in a
+reply. Concede the factual point, thank the maintainer, and either stop or
+offer a different shape that removes the maintenance burden from the package.

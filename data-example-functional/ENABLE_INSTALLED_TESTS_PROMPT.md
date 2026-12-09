@@ -122,6 +122,12 @@ F. Custom harness. A test directory driven by a script (shell runner,
   outside the build tree; their data ships in the tarball.
 - Count the tests and how they are found. Find helpers that are
   sourced, not run (`common.sh`, `init.sh`, `subroutines.pl`).
+- Read `%check`. If the proposed suite already runs at build time, a
+  subpackage that only replays it is not worth its maintenance: a
+  maintainer declined ImageMagick's PerlMagick subpackage for exactly
+  that. Prove that what you ship adds coverage the build does not run, or
+  ship the part that does (ImageMagick's `tests/` CLI harness) and say
+  why.
 - Check for test data outside the tarball (separate repository, git
   LFS, a download step). Quantify how many tests need it.
 - If the hint is wrong (wrong option, tests only work in-tree, tests
@@ -279,8 +285,8 @@ the `opensuse-packaging` and `upstream-tests-packaging` skills.
   ships and how to run it. Real UTC date.
 
 ### 7. Local gate (nothing is committed or pushed before it passes)
-- `local-build openSUSE_Tumbleweed x86_64` (the repository name of your
-  branch project), and i586 when the devel project builds it. The log
+- `local-build <repo> x86_64`, where <repo> is the repository `osc repos
+  <branch-project>` lists (often openSUSE_Tumbleweed or openSUSE_Factory), and i586 when the devel project builds it. The log
   must show `%prep`, `%build`, `%install`, the `%files tests` package
   written (`Wrote: .../<name>-tests-...rpm`) and `%check` unchanged.
   Compare the `%check` test counts with the base package's build log.
@@ -304,7 +310,7 @@ the `opensuse-packaging` and `upstream-tests-packaging` skills.
 ### 8. Runtime gate (replaces "tests pass at build time")
 Run the documented command against the RPMs you just built:
 ```
-runtime-test openSUSE_Tumbleweed x86_64 <built RPMs dir> -- /usr/libexec/<name>-tests/run
+runtime-test <repo> x86_64 <built RPMs dir> -- /usr/libexec/<name>-tests/run
 ```
 `runtime-test` builds a throwaway package whose only BuildRequires is
 `<name>-tests` (plus `--extra` packages), with your RPMs preferred over

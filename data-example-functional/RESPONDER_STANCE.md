@@ -27,6 +27,8 @@ the wording freely; the reviewer checks replies against this file.
   nothing that runs unless someone runs the test command.
 
 ## How to answer
+- Never mention a queue, a campaign or that we do this across many
+  packages. The maintainer sees one request.
 - Technical requests and review comments: do them, then say in one line
   what changed and where. No argument.
 - Questions: the answer, with the fact from the request record.
