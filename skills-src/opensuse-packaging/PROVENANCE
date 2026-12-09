@@ -1,0 +1,1 @@
+opensuse-packaging: git https://github.com/openSUSE/openSUSE-packaging-skill v3.28.0 a6b18411234e14e252cb934d5af43ff0876959b3 (Apache-2.0, LICENSE beside this file); sanitized by host/sanitize-skills.py: publishing helper dropped, author home-project policy and hard-coded changelog identity removed, configured identifiers scrubbed

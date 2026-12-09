@@ -214,7 +214,7 @@ gate with its reason. This is cheap. Do it for every candidate before
 any build, so that builds go only to the best ones.
 
 - G1 Customer facing. Find the released update or PTF. In this order:
-  - The release notice in the bug, a comment by `swamp@suse.de` that
+  - The release notice in the bug, a comment by `a maintainer` that
     starts `SUSE-RU-2022:2804-1: An update that ... can now be
     installed.` and lists `Sources used:` with a product and the
     released source NVR, for example `SUSE Linux Enterprise Module for
@@ -225,7 +225,7 @@ any build, so that builds go only to the best ones.
     the description of every change in that incident.
   - The OBS bot comment `This bug (N) was mentioned in <request URL>`.
     A `build.opensuse.org` request is Factory or Leap, not an SLE
-    update. A `build.suse.de` request leads to the incident through
+    update. A `@IBS_API@` request leads to the incident through
     `osc -A ibs rq show <M>`.
   Fail: `NO_UPDATE`.
 - G2 Code bug. The fix changes compiled code or scripts the tests can
@@ -360,7 +360,7 @@ For each build, record in `evidence.json` the build number from
 (`affected` or `fixed`), the srcmd5 and the versions of the key
 BuildRequires read from the log. Do not rename the logs.
 
-Budget: `LOCAL_BUILD_LIMIT` (default 12) builds per run, shared with the
+Budget: `LOCAL_BUILD_LIMIT` (default 8) builds per run, shared with the
 reviewer. Use at most the limit minus 2. The last 2 are the reviewer's.
 
 ### 6. Match the symptom

@@ -7,8 +7,16 @@ and replace the example list with your own.
 |---|---|---|
 | `sle15_fix_order.csv` | `host/next-packages.sh`, the orchestrator | the packages to work on (format below) |
 | `ENABLE_TESTS_PROMPT.md` | every worker and reviewer | the master prompt: workflow, rules, writing style |
+| `EVIDENCE_PROMPT.md` | the evidence job | proves a test would have caught a shipped bug |
+| `RESPONDER_STANCE.md` | `host/respond.sh` | what the author commits to when answering maintainers |
 | `LESSONS*.md`, `*_learnings.md` | every worker and reviewer | lessons from earlier packages |
+| `supported_codestreams.txt`, `HOLD.txt` | the SLE phase, `next-packages.sh` | optional hints |
 | `progress.md` | `host/sync-progress.py` | one row per package, merged from the results |
+
+The prompt and lessons files here are sanitized copies: a placeholder
+user, `@IBS_API@`/`@IBS_GITEA@` instead of private hosts, no names or
+credentials. The machine-curated `LESSONS_AUTO.*` stays in the data
+directory, never here.
 
 `host/build-image.sh` copies the prompt and lessons into the image, so
 rebuild after editing them. The files may use these placeholders, which
