@@ -10,6 +10,7 @@ cd "$here"
 for f in "$UNIT_DATA"/*_PROMPT.md; do [ -e "$f" ] && cp "$f" agent/prompts/; done
 rm -f agent/lessons/*.md
 for f in "$UNIT_DATA"/LESSONS*.md "$UNIT_DATA"/*_learnings.md; do
+  case $(basename "$f") in LESSONS_AUTO.md) continue ;; esac
   [ -e "$f" ] && cp "$f" agent/lessons/
 done
 mkdir -p agent/functional/prompts agent/functional/lessons
@@ -17,6 +18,7 @@ rm -f agent/functional/prompts/*.md agent/functional/lessons/*.md
 if [ -n "$FUNCTIONAL_DATA" ]; then
   for f in "$FUNCTIONAL_DATA"/*_PROMPT.md; do [ -e "$f" ] && cp "$f" agent/functional/prompts/; done
   for f in "$FUNCTIONAL_DATA"/LESSONS*.md "$FUNCTIONAL_DATA"/*_learnings.md; do
+    case $(basename "$f") in LESSONS_AUTO.md) continue ;; esac
     [ -e "$f" ] && cp "$f" agent/functional/lessons/
   done
 fi

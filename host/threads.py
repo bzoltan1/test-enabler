@@ -68,10 +68,17 @@ def gitea_maintainers(url):
     if not m:
         return set()
     host, owner, repo = m.groups()
+    out = set()
     try:
-        return {c["login"] for c in R.gitea(host, f"/repos/{owner}/{repo}/collaborators")}
+        out |= {c["login"] for c in R.gitea(host, f"/repos/{owner}/{repo}/collaborators")}
     except Exception:
-        return set()
+        pass
+    try:
+        pr = R.gitea(host, f"/repos/{owner}/{repo}/pulls/{m.group(4)}")
+        out |= {u["login"] for u in pr.get("requested_reviewers") or []}
+    except Exception:
+        pass
+    return out
 
 
 def mark_maintainers(r):

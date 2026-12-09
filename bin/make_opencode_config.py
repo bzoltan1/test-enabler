@@ -42,6 +42,7 @@ publish = ["osc ci*", "osc commit*", "osc sr*", "osc submitreq*", "osc rq*",
 # Raw HTTP writes would bypass the guard wrappers (they only see osc, git,
 # git-obs and tea). Denied for both agents; this is a pattern filter, not
 # a sandbox: the real boundary is what the credentials may do.
+gate_writes = ["*/.gates*", "*/.gates", "*ENABLER_GATES=*", "*ENABLER_GATES *"]
 raw_http_writes = ["curl *-X POST*", "curl *-X PUT*", "curl *-X PATCH*",
                    "curl *-X DELETE*", "curl *--request*", "curl *--data*",
                    "curl * -d *", "curl * -F *", "curl *--form*", "curl *-T *",
@@ -60,7 +61,8 @@ cfg = {
     "model": worker,
     "autoupdate": False,
     "share": "disabled",
-    "permission": allow_all(bash=dict({"*": "allow"}, **{p: "deny" for p in raw_http_writes})),
+    "permission": allow_all(bash=dict({"*": "allow"},
+                                     **{p: "deny" for p in raw_http_writes + gate_writes})),
     "tools": bz_write,
     "mcp": {
         "bugzilla": {
@@ -79,7 +81,7 @@ cfg = {
             "description": ("Ships upstream functional tests as a -tests subpackage"
                             if functional else "Enables upstream unit tests in a package"),
             "permission": allow_all(
-                bash=dict({"*": "allow"}, **{p: "deny" for p in raw_http_writes})),
+                bash=dict({"*": "allow"}, **{p: "deny" for p in raw_http_writes + gate_writes})),
         },
         "reviewer": {
             "mode": "primary",
@@ -92,7 +94,8 @@ cfg = {
             "permission": allow_all(
                 doom_loop="deny",
                 edit="deny",
-                bash=dict({"*": "allow"}, **{p: "deny" for p in publish + raw_http_writes})),
+                bash=dict({"*": "allow"},
+                          **{p: "deny" for p in publish + raw_http_writes + gate_writes})),
         },
     },
 }
