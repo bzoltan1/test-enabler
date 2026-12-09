@@ -441,6 +441,38 @@ class ExternalReview(unittest.TestCase):
         self.assertTrue(os.path.exists(f"{rdir}/agent-logs/005-audit1-audit1-auditor.jsonl"))
 
 
+class RequestsLookup(unittest.TestCase):
+    FAKE = """#!/bin/sh
+case "$*" in
+  *"/comments/request/"*) echo '<comments><comment who="maint" when="2026-12-09T10:00:00" id="1">why prove?</comment></comments>' ;;
+  *"/request/"*) echo '<request id="5"><action><source project="devel:l" package="p"/><target project="graphics" package="p"/></action><state name="review" when="2026-12-08T10:00:00"/><review state="declined" by_user="maint" who="maint" when="2026-12-09T11:00:00">no</review></request>' ;;
+  *) echo '<result/>' ;;
+esac
+"""
+
+    def test_obs_request_parses_without_builds(self):
+        t = tempfile.mkdtemp()
+        try:
+            os.makedirs(f"{t}/bin")
+            open(f"{t}/bin/osc", "w").write(self.FAKE)
+            os.chmod(f"{t}/bin/osc", 0o755)
+            R = load(os.path.join(HERE, "host", "requests.py"), "requests_lookup",
+                     {"PATH": f"{t}/bin:" + os.environ["PATH"], "ENABLER_RESULTS": t})
+            old = os.environ.get("PATH")
+            os.environ["PATH"] = f"{t}/bin:" + (old or "")
+            try:
+                r = R.obs_request("https://build.opensuse.org/request/show/5", with_builds=False)
+            finally:
+                os.environ["PATH"] = old
+            self.assertEqual(r["state"], "review")
+            self.assertEqual(r["target"], "graphics/p")
+            self.assertEqual(r["comments"][0]["who"], "maint")
+            self.assertEqual(r["asked_reviews"][0]["who"], "maint")
+            self.assertEqual(r["verdict"], "ACTION")
+        finally:
+            shutil.rmtree(t)
+
+
 class BedrockStaysOutOfContainers(unittest.TestCase):
     def test_refused(self):
         t = tempfile.mkdtemp()

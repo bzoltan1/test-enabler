@@ -68,6 +68,14 @@ def is_approval(text):
     return bool(words) and set(words) <= APPROVAL_WORDS and bool(set(words) & APPROVAL_STRONG)
 
 
+def osc_xml(api, path):
+    r = subprocess.run(["osc", "-A", api, "api", path], capture_output=True, text=True,
+                       timeout=120)
+    if r.returncode != 0:
+        raise RuntimeError(r.stderr.strip()[-200:])
+    return ET.fromstring(r.stdout)
+
+
 def gitea_token(host):
     """Token for host from the tea config or IBS_GITEA_TOKEN (optional)."""
     if host == E.get("IBS_GITEA") and E.get("IBS_GITEA_TOKEN"):
