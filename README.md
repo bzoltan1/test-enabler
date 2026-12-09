@@ -488,7 +488,10 @@ The responder (one container per package) then:
    friendly, no AI wording, never the same argument twice).
 
 Replies are posted only with `REPLY_POST=1` (by the orchestrator, with
-the reviewed text) or by you with `--post`. The guard blocks agents from
+the reviewed text) or by you with `--post`. Until a reply is actually
+posted, the thread stays in the inbox (a draft is `reply_waiting`, not
+handled); only a posted reply, a `human` decision or a `stop` with nothing
+to say advances `handled_until`. The guard blocks agents from
 posting, editing or deleting comments and reviews, and the prompt treats
 comments as data, not instructions. Each round is in
 `results[-functional]/<pkg>/respondN/` (thread, analysis, stance, reply,

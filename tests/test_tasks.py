@@ -242,8 +242,12 @@ class TaskFlows(unittest.TestCase):
     def respond(self, decision, post, kind="nontechnical_concern"):
         pd_holder = {}
         thread = {"url": "https://build.opensuse.org/request/show/7", "phase": "factory",
+                  "handled_until": "2026-12-08T10",
                   "comments": [{"id": "42", "who": "maint", "when": "2026-12-08T11",
-                                "text": "More work for me?"}], "reviews": []}
+                                "text": "More work for me?"}], "reviews": [],
+                  "new_input": [{"source": "comment", "id": "42", "who": "maint",
+                                 "when": "2026-12-08T11", "text": "More work for me?",
+                                 "maintainer": True}]}
         tp = f"{self.t}/thread.json"
         json.dump(thread, open(tp, "w"))
 
@@ -282,7 +286,9 @@ class TaskFlows(unittest.TestCase):
         self.assertEqual((plan["approved"], plan["posted"], plan["parent"]), (True, False, "42"))
         self.assertEqual(posted, [])
         state = json.load(open(f"{self.r.rdir}/respond-state.json"))
-        self.assertEqual(state["handled_until"], "2026-12-08T11")
+        # approval off: the draft was not posted, so the thread stays unhandled
+        self.assertEqual(state["handled_until"], "2026-12-08T10")
+        self.assertTrue(state["reply_waiting"])
         led = [json.loads(x) for x in open(f"{self.r.rdir}/responses.jsonl")]
         self.assertEqual(led[0]["items"][0]["concern"], "workload")
 
@@ -290,11 +296,16 @@ class TaskFlows(unittest.TestCase):
         pd, posted = self.respond("reply_only", post=True)
         self.assertEqual(posted[0][2], "42")
         self.assertTrue(os.path.exists(f"{pd}/posted.json"))
+        state = json.load(open(f"{self.r.rdir}/respond-state.json"))
+        self.assertEqual(state["handled_until"], "2026-12-08T11")
+        self.assertFalse(state["reply_waiting"])
 
     def test_respond_human(self):
         pd, posted = self.respond("human", post=True)
         self.assertTrue(os.path.exists(f"{pd}/human_needed.md"))
         self.assertEqual(posted, [])
+        state = json.load(open(f"{self.r.rdir}/respond-state.json"))
+        self.assertEqual(state["handled_until"], "2026-12-08T11")
 
     def test_revise_order_and_gates(self):
         T, O, r = self.T, self.O, self.r

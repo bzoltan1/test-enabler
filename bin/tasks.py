@@ -570,10 +570,20 @@ REPLY WRITTEN.""")
                     f"Analysis: {an_path}\nReply draft (if any): {pd}/reply.md\n")
     ph.update(status="finished", outcome=outcome, decision=decision, result=info,
               reply_approved=approved, reply_posted=posted)
-    stamps = [x.get("when") or "" for x in (thread.get("comments") or []) + (thread.get("reviews") or [])]
+    # "Handled" means the maintainer got an answer, not that we thought
+    # about it: a draft that was not posted (posting is off by default)
+    # keeps the thread in the inbox. A decision a person must take, or a
+    # "nothing to say" stop without a draft, does count as handled.
+    reply_file = f"{pd}/reply.md"
+    reply_waiting = os.path.exists(reply_file) and not posted
+    advance = bool(posted) or decision == "human" or \
+        (decision == "stop" and not os.path.exists(reply_file))
+    prior = thread.get("handled_until") or ""
+    stamps = [x.get("when") or "" for x in thread.get("new_input") or []]
+    handled = max([prior] + [x for x in stamps if x]) if advance else prior
     write_json(f"{run.rdir}/respond-state.json",
-               {"handled_until": max([s for s in stamps if s] or [thread.get("handled_until") or ""]),
-                "last_round": phase, "when": O.ts()})
+               {"handled_until": handled, "last_round": phase, "when": O.ts(),
+                "reply_waiting": reply_waiting})
     with open(f"{run.rdir}/responses.jsonl", "a") as f:
         f.write(json.dumps({"round": phase, "url": url, "when": O.ts(), "decision": decision,
                             "outcome": outcome, "posted": posted,
