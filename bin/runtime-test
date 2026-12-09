@@ -62,22 +62,6 @@ fi
 
 dir=${ENABLER_PHASE_DIR:-/work/phase}
 mkdir -p "$dir/logs"
-# A loop guard like local-build's, counted separately. The orchestrator's
-# own gate run does not count (RUNTIME_TEST_NOCOUNT=1).
-if [ "${RUNTIME_TEST_NOCOUNT:-0}" != 1 ]; then
-  limit=${RUNTIME_TEST_LIMIT:-8}
-  exec {cnt_lock}>"$dir/.runtime_count.lock"
-  flock "$cnt_lock"
-  n=$(( $(cat "$dir/runtime_count" 2>/dev/null || echo 0) + 1 ))
-  if [ "$n" -gt "$limit" ]; then
-    echo "RUNTIME TEST LIMIT REACHED ($limit runs in this phase)."
-    echo "Stop here: write the report with the evidence from $dir/logs."
-    exit 98
-  fi
-  echo "$n" > "$dir/runtime_count"
-  flock -u "$cnt_lock"
-  echo "runtime-test attempt $n/$limit"
-fi
 
 # The same host-wide build slots as local-build.
 slots=${BUILD_SLOTS:-2}
@@ -93,6 +77,23 @@ while [ "$slots" -gt 0 ] && [ -z "$slot_fd" ]; do
   [ -z "$slot_fd" ] && { echo "waiting for a build slot (all $slots busy)" >&2; sleep "${BUILD_SLOT_POLL:-30}"; }
 done
 
+# Count a run only once a build slot is held, like local-build. The
+# orchestrator's own gate run does not count (RUNTIME_TEST_NOCOUNT=1).
+if [ "${RUNTIME_TEST_NOCOUNT:-0}" != 1 ]; then
+  limit=${RUNTIME_TEST_LIMIT:-8}
+  exec {cnt_lock}>"$dir/.runtime_count.lock"
+  flock "$cnt_lock"
+  n=$(( $(cat "$dir/runtime_count" 2>/dev/null || echo 0) + 1 ))
+  if [ "$n" -gt "$limit" ]; then
+    flock -u "$cnt_lock"
+    echo "RUNTIME TEST LIMIT REACHED ($limit runs in this phase)."
+    echo "Stop here: write the report with the evidence from $dir/logs."
+    exit 98
+  fi
+  echo "$n" > "$dir/runtime_count"
+  flock -u "$cnt_lock"
+  echo "runtime-test attempt $n/$limit"
+fi
 ts=$(date -u +%Y%m%dT%H%M%S)
 tag="rt-${repo//\//_}-$arch-$$"
 log="${RUNTIME_LOG:-$dir/logs/runtime-${repo//\//_}-$arch-$ts.log}"

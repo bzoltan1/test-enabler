@@ -8,7 +8,7 @@ tests/golden/unit-mode.json, the output of the code before the modes
 existed. A unit-mode prompt that changes is a deliberate decision:
 regenerate the golden file with
   env -i PATH=$PATH python3 tests/snapshot.py bin/orchestrate.py tests/golden/unit-mode.json
-and say why in the commit.
+and say why in the commit (the change itself, not just the new file).
 """
 import importlib.util
 import json

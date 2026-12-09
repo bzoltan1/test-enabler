@@ -9,19 +9,11 @@ dir=${ENABLER_PHASE_DIR:-/work/phase}
 limit=${LOCAL_BUILD_LIMIT:-12}
 mkdir -p "$dir/logs"
 cnt_file=$dir/local_build_count
-# The counter is read-modify-write and builds can run in parallel.
-exec {cnt_lock}>"$dir/.local_build_count.lock"
-flock "$cnt_lock"
-n=$(( $(cat "$cnt_file" 2>/dev/null || echo 0) + 1 ))
-if [ "$n" -gt "$limit" ]; then
-  flock -u "$cnt_lock"
-  echo "LOCAL BUILD LIMIT REACHED ($limit builds in this phase)."
-  echo "Stop here: write the report with outcome 'impossible' or 'blocked',"
-  echo "the evidence from the saved logs in $dir/logs, and what you tried."
-  exit 98
+if [ ! -r .osc/_project ] && ! printf '%s\n' "$@" | grep -q -- '--alternative-project'; then
+  echo "local-build: $PWD is not an osc checkout (no .osc/_project)" >&2
+  echo "run it inside the package checkout, or pass --alternative-project" >&2
+  exit 2
 fi
-echo "$n" > "$cnt_file"
-flock -u "$cnt_lock"
 # A host-wide semaphore caps concurrent KVM builds across all containers.
 # BUILD_SLOTS slots, each a flock file under /results, released on exit.
 slots=${BUILD_SLOTS:-2}
@@ -47,6 +39,20 @@ if [ "$slots" -gt 0 ]; then
     fi
   done
 fi
+# Count an attempt only once a build slot is held: a run killed while it
+# waits for a slot must not use up an attempt.
+exec {cnt_lock}>"$dir/.local_build_count.lock"
+flock "$cnt_lock"
+n=$(( $(cat "$cnt_file" 2>/dev/null || echo 0) + 1 ))
+if [ "$n" -gt "$limit" ]; then
+  flock -u "$cnt_lock"
+  echo "LOCAL BUILD LIMIT REACHED ($limit builds in this phase)."
+  echo "Stop here: write the report with outcome 'impossible' or 'blocked',"
+  echo "the evidence from the saved logs in $dir/logs, and what you tried."
+  exit 98
+fi
+echo "$n" > "$cnt_file"
+flock -u "$cnt_lock"
 ts=$(date -u +%Y%m%dT%H%M%S)
 project=$(cat .osc/_project 2>/dev/null || basename "$PWD")
 pkg=$(cat .osc/_package 2>/dev/null || basename "$PWD")

@@ -171,7 +171,17 @@ def osc(args):
                 data = True
         if method not in ("GET", "HEAD") or data:
             path = next((a for a in pos if a.startswith("/")), "")
-            if path.startswith("/request") or "cmd=create" in path:
+            joined = path + " " + " ".join(rest)
+            if "/request" in path:
+                # Creating a request is the only request write an agent may
+                # do; anything that names an existing request or changes its
+                # state (accept, decline, revoke, supersede, reviews) is a
+                # maintainer action, on the command line and through the API.
+                if re.search(r"/request/\d+", path) or re.search(
+                        r"cmd=(changestate|addreview|setpriority|setincident|createincident|"
+                        r"modifyreview)", joined):
+                    block(f"'osc api -X {method} {path}': request state changes are maintainer "
+                          "actions and are never allowed")
                 if not gate_open(f"submit_{target}"):
                     block(f"{target} submission gate is closed (osc api {path})")
             elif not re.match(rf"^/(source|build|published)/home:{re.escape(USER)}(:|/|$)", path):
@@ -179,7 +189,8 @@ def osc(args):
             else:
                 check_mode_project(path.split("/")[2], f"'osc api -X {method}'")
     never = {"rdelete", "undelete", "release", "setdevelproject",
-             "createincident", "lock", "unlock"}
+             "createincident", "lock", "unlock",
+             "deletereq", "deleterequest", "dr", "changedevelrequest", "changedevelreq", "cr"}
     if cmd in never:
         # A branch project is shared by every package branched from the
         # same devel project. Deleting the project revokes all pending
@@ -237,14 +248,24 @@ def osc(args):
                       f"enabler's default branch project; give {FT_PREFIX}<source project> "
                       "as the target project")
         else:
+            if not tgt.startswith(f"home:{USER}"):
+                block(f"'osc {cmd}' into {tgt}: only home:{USER}* projects")
             check_mode_project(tgt, f"'osc {cmd}' into")
     if cmd in ("ci", "commit", "checkin", "addremove", "ar", "rremove"):
-        prj = find_up("_project")
+        projects = set()
         if cmd == "rremove":
-            prj = pos[0] if pos else ""
-        if prj and not prj.startswith(f"home:{USER}"):
-            block(f"commit to {prj}: only home:{USER}* is writable")
-        check_mode_project(prj or "", f"'osc {cmd}' to")
+            projects.add(pos[0] if pos else "")
+        else:
+            p = find_up("_project")
+            if p:
+                projects.add(p)
+            for a in pos:
+                if os.path.isdir(a):
+                    projects.add(find_up("_project", a) or "")
+        for prj in projects:
+            if prj and not prj.startswith(f"home:{USER}"):
+                block(f"commit to {prj}: only home:{USER}* is writable")
+            check_mode_project(prj or "", f"'osc {cmd}' to")
     writes_meta = cmd == "meta" and any(
         a in ("-e", "--edit", "-F", "--file", "-c", "--create", "-R",
               "--remove-linking-repositories", "-s", "--set", "--add",
@@ -278,6 +299,15 @@ def git(args):
             i += 1
         i += 1
     cmd = args[i] if i < len(args) else ""
+    if any(a in ("-c", "--config-env") for a in glob_opts) or \
+            any(a.startswith(("alias.", "core.hookspath")) for a in glob_opts):
+        block("git -c overrides (alias.*, core.hooksPath) are not allowed")
+    if cmd and cmd not in ("push",) and not cmd.startswith("-"):
+        import subprocess
+        r = subprocess.run([REAL["git"]] + glob_opts + ["config", "--get", f"alias.{cmd}"],
+                           capture_output=True, text=True)
+        if r.stdout.strip().startswith("push"):
+            cmd = "push"
     if cmd == "push":
         import subprocess
         real = [REAL["git"]] + glob_opts
@@ -343,10 +373,24 @@ def gitea_cli(prog, args):
              sub[1] in ("comment", "comments", "review", "approve", "reject")):
         block(f"'{prog} {joined[:60]}': agents do not post comments or reviews. Write the "
               "reply draft file named in your instructions; the orchestrator posts it")
-    if re.search(r"(^|\s)api(\s|$)", joined) and \
-            re.search(r"(-X|--method)[ =]?(POST|PUT|PATCH|DELETE)", joined, re.I) and \
-            re.search(r"/(comments|reviews)\b", joined):
-        block(f"'{prog} api' comment or review writes are not allowed for agents")
+    if sub[:1] == ["api"]:
+        method = "GET"
+        m = re.search(r"(?:-X|--method)[ =]?(\w+)", joined, re.I)
+        if m:
+            method = m.group(1).upper()
+        if re.search(r"(?:^|\s)(--data|-d|-F|--form|-T|--upload-file)\b", joined):
+            method = method if method != "GET" else "POST"
+        path = next((x for x in args if x.startswith("/")), "")
+        if method not in ("GET", "HEAD"):
+            if re.search(r"/merge\b", path):
+                block(f"'{prog} api' merge is a maintainer action")
+            if re.search(r"/(comments|reviews)\b", path):
+                block(f"'{prog} api' comment or review writes are not allowed for agents")
+            if re.search(r"/pulls$", path):
+                if not gate_open("submit_factory"):
+                    block("PR creation is behind the factory submission gate")
+            if not re.match(rf"^/repos/{re.escape(USER)}/", path):
+                block(f"'{prog} api -X {method} {path}': writes only under /repos/{USER}/")
     creating = re.search(r"\b(pr|pulls?)\s+(create|new|open)\b", joined) or \
         re.search(r"\b(pr|pulls?)\s+(merge|approve|close)\b", joined)
     if creating:

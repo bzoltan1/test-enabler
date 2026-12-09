@@ -16,6 +16,8 @@ progress.md are left to a person.
 import datetime as dt
 import json
 import os
+import re
+import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -28,6 +30,7 @@ R = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(R)
 R.MAXTEXT = 20000
 ME = R.ME
+E = os.environ
 
 
 def lookup(url):
@@ -36,6 +39,48 @@ def lookup(url):
     if "/pulls/" in url:
         return R.gitea_pr(url)
     return None
+
+
+OWNERS = {}
+
+
+def obs_maintainers(target):
+    """bugowner and maintainer userids of target 'project/package'."""
+    prj, _, pkg = (target or "").partition("/")
+    if not (prj and pkg):
+        return set()
+    if target in OWNERS:
+        return OWNERS[target]
+    out = set()
+    for api in filter(None, ("https://api.opensuse.org", E.get("IBS_API"))):
+        x = subprocess.run(["osc", "-A", api, "meta", "pkg", prj, pkg],
+                           capture_output=True, text=True)
+        if x.returncode == 0 and "<" in x.stdout:
+            out |= set(re.findall(r'<person userid="([^"]+)" role="maintainer"', x.stdout))
+            out |= set(re.findall(r'<bugowner[^>]*userid="([^"]+)"', x.stdout))
+            break
+    OWNERS[target] = out
+    return out
+
+
+def gitea_maintainers(url):
+    m = re.search(r"https?://([^/\s]+)/([^/\s]+)/([^/\s]+)/pulls/", url)
+    if not m:
+        return set()
+    host, owner, repo = m.groups()
+    try:
+        return {c["login"] for c in R.gitea(host, f"/repos/{owner}/{repo}/collaborators")}
+    except Exception:
+        return set()
+
+
+def mark_maintainers(r):
+    m = re.search(r"/request/show/", r.get("url") or "")
+    who = obs_maintainers(r.get("target")) if m else gitea_maintainers(r.get("url"))
+    r["maintainers"] = sorted(who)
+    for it in r.get("new_input") or []:
+        it["maintainer"] = (it.get("who") or it.get("by") or "") in who
+    return r
 
 
 def open_items(pkgs):
@@ -95,7 +140,7 @@ def main():
         d = os.path.join(R.RES, r["package"], "respond-inbox")
         os.makedirs(d, exist_ok=True)
         path = os.path.join(d, f"{ts}.json")
-        thread = dict(r, handled_until=since, new_input=new, fetched=ts)
+        thread = mark_maintainers(dict(r, handled_until=since, new_input=new, fetched=ts))
         with open(path, "w") as f:
             json.dump(thread, f, indent=1)
         print(json.dumps({"package": r["package"], "phase": r["phase"], "url": r["url"],

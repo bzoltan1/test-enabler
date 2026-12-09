@@ -7,6 +7,8 @@
   host/learned.py [--mode M] unveto ID
   host/learned.py [--mode M] history              what changed, when, why
   host/learned.py [--mode M] revert [N]           undo the last N curations (default 1)
+  host/learned.py [--mode M] recheck              retire active lessons that are
+                                                  about the other mode
   host/learned.py [--mode M] render               rewrite LESSONS_AUTO.md
   host/learned.py [--mode M] pending [pkg...]     packages with uncurated learnings
   host/learned.py [--mode M] baseline             mark every pending run as curated
@@ -178,6 +180,21 @@ def evidence_ok(ev, allowed):
     return out
 
 
+# A lesson may only enter a mode whose subject it is about: the functional
+# lessons talk about -tests subpackages and runtime-test, the unit ones
+# about %check.
+MODE_TERMS = {
+    "unit": re.compile(r"runtime-test|(?<!\w)-tests\b|installed-tests|tests_subpackage|"
+                       r"libexecdir.*tests|SUMMARY: pass|runtime gate|runtime_gate", re.I),
+    "functional": re.compile(r"%check|BUILD_TESTING|\bctest\b|meson test|make check|"
+                             r"testresults flavor|unit tests?run", re.I),
+}
+
+
+def wrong_mode(rule, mode):
+    return bool(MODE_TERMS[mode].search(rule or ""))
+
+
 def merge(store, data, prop, allowed, log, mirror=None):
     veto = vetoed(data)
     byid = {x["id"]: x for x in store["lessons"]}
@@ -208,17 +225,19 @@ def merge(store, data, prop, allowed, log, mirror=None):
         if not bad and not ev:
             bad = "no evidence from the curated packages"
         if not bad:
-            for x in active(store):
-                if similar(rule, x["rule"]):
-                    x.setdefault("evidence", []).extend(ev)
-                    x["updated"] = now()
-                    bad = f"duplicate of {x['id']} (evidence added)"
-                    break
-        if not bad:
             for vid in veto:
                 v = byid.get(vid)
                 if v and similar(rule, v["rule"]):
                     bad = f"like vetoed {vid}"
+        if not bad and wrong_mode(rule, store.get("mode") or data_mode(data)):
+            bad = "about the other mode"
+        if not bad:
+            for x in active(store):
+                if similar(rule, x["rule"]):
+                    bad = f"duplicate of {x['id']} (evidence added)"
+                    x.setdefault("evidence", []).extend(ev)
+                    x["updated"] = now()
+                    break
         if bad:
             log.append(("add", rule[:80], bad))
             if not bad.startswith("duplicate"):
@@ -371,6 +390,19 @@ def main():
             f.write("\n".join(lines) + ("\n" if lines else ""))
         render(DATA)
         print(f"{cmd} {args[0]}; {paths(DATA)['md']} rewritten")
+    elif cmd == "recheck":
+        with open(paths(DATA)["lock"], "a") as lk:
+            fcntl.flock(lk, fcntl.LOCK_EX)
+            store = load(DATA)
+            m = store.get("mode") or data_mode(DATA)
+            n = 0
+            for x in active(store):
+                if wrong_mode(x["rule"], m):
+                    x.update(status="retired", retired=now(),
+                             retire_reason=f"about the other mode ({m})")
+                    n += 1
+            save(DATA, store, f"recheck: {n} retired")
+        print(f"retired {n} lesson(s) about the other mode; {len(active(load(DATA)))} active")
     elif cmd == "history":
         p = os.path.join(paths(DATA)["hist"], "log.jsonl")
         print(open(p).read() if os.path.exists(p) else "no history")

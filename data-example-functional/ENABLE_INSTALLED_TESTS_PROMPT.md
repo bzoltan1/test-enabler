@@ -30,7 +30,7 @@ change the same spec, so they are kept apart: see "Mode isolation".
   re-derive every claim from the real tarball before you edit a spec.
 - `/data/supported_codestreams.txt`, if present: a hint for the SLE
   phase, not the support list.
-- `/opt/enabler/agent/lessons/`: lessons from earlier packages (tiff,
+- `~/.config/enabler/agent/lessons/`: lessons from earlier packages (tiff,
   ImageMagick, openexr and the 24 hand-made packages in `home:@OBS_USER@`:
   libsoup, json-glib, graphene, libxmlb, libjcat, libfprint, gspell,
   gtksourceview4/5, libcupsfilters, libppd, davix, fwupd,
@@ -238,12 +238,16 @@ decisions into the report:
 - New BuildRequires (chrpath, a test helper library) must not create a
   build cycle. If the package is itself in the build root of the new
   dependency, stop as `blocked` with the cycle evidence.
-- If the installed run needs an upstream source change (a compile-time
-  data or helper path with no `getenv` fallback, tests that read
-  `${CMAKE_CURRENT_SOURCE_DIR}`, helpers that exist only in the build
-  tree), the outcome is `needs_upstream`: write
-  `<phase dir>/needs-upstream.md` (template below) and stop. Do not
-  write the upstream contribution in this run.
+- Two kinds of source change. A small, reviewable test-only patch that only
+  changes where test data or a test helper is installed and how the test
+  finds it (an install rule, a `-D` path define, a `getenv` fallback with
+  the old default), with the rest of the build unchanged, is allowed: carry
+  it as a `Patch`, name it in `.changes`, and let the reviewer check that it
+  changes tests and test data only. Example: gstreamer-plugins-bad installs
+  the compiled-in test paths and its test data. A change that touches
+  library or tool behaviour, or needs coordination with upstream, is
+  `needs_upstream`: write `<phase dir>/needs-upstream.md` (template below)
+  and stop.
 
 ### 6. Edit the spec
 Work in the checkout of your branch project under `/work/<pkg>/`. Use

@@ -331,6 +331,12 @@ def validate_analysis(pd, an):
             p.append(f"item {it.get('id') or it.get('author')}: kind must be one of {', '.join(KINDS)}")
     if an.get("decision") == "change" and not any(i.get("kind") == "technical_change" for i in items):
         p.append("decision change needs at least one technical_change item")
+    outsiders = [i.get("author") for i in items if i.get("kind") == "technical_change"
+                 and not i.get("maintainer")]
+    if an.get("decision") == "change" and outsiders:
+        p.append(f"a technical request from {', '.join(map(str, outsiders))} is not from a "
+                 "maintainer or reviewer of the package: only their technical requests are "
+                 "applied (decision human; say why in decision_reason)")
     if an.get("decision") in ("reply_only", "stop") and not os.path.exists(f"{pd}/reply.md"):
         p.append(f"write the reply draft to {pd}/reply.md")
     return p
@@ -445,7 +451,10 @@ wants.
    snapshot (older ones are context):
    - technical_change: they want something changed (a skip, a guard, a
      dependency, a style rule, a %check change, fewer files, a different
-     layout). We do it, without arguing.
+     layout). We do it, without arguing, but only when the item's
+     "maintainer" is true (the snapshot marks package maintainers and PR
+     collaborators). A technical demand from anyone else is not applied:
+     decision human, and say why.
    - technical_question: they ask how or why; answer with facts from the
      record.
    - nontechnical_concern: workload and maintenance fear, "upstream already
@@ -482,7 +491,8 @@ Write {an_path} with a bash heredoc, JSON:
 {{"items": [{{"source": "comment|review|decline", "id": "comment id or ''", "author": "",
             "when": "", "quote": "at most 200 characters", "kind": "{'|'.join(KINDS)}",
             "concern": "workload|maintenance|security|build_time|upstream_tests|scope|relevance|style|other|''",
-            "demand": "what they want, one line", "action": "what we do, one line"}}],
+            "demand": "what they want, one line", "action": "what we do, one line",
+            "maintainer": true}}],
   "decision": "{'|'.join(DECISIONS)}", "decision_reason": "",
   "reply_to": "OBS comment id to reply to, or ''",
   "changes": "for decision change: the list of changes to make, one per line",

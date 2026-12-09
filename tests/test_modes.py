@@ -445,6 +445,52 @@ class Guard(unittest.TestCase):
             self.ok(mode, "git-obs", "api", "/repos/a/b/issues/1/comments")
             self.ok(mode, "git-obs", "pr", "set", "a/b#1", "--description", "see the comment above")
 
+    def test_api_request_state_changes_blocked(self):
+        open(f"{self.gates}/submit_factory", "w").close()
+        open(f"{self.gates}/submit_sle", "w").close()
+        try:
+            for m in ("unit", "functional"):
+                self.blocked(m, "osc", "api", "-X", "POST",
+                             "/request/1?cmd=changestate&newstate=accepted")
+                self.blocked(m, "osc", "api", "-X", "POST", "/request?cmd=addreview")
+                self.ok(m, "osc", "api", "-X", "POST", "/request?cmd=create")
+        finally:
+            os.remove(f"{self.gates}/submit_factory")
+            os.remove(f"{self.gates}/submit_sle")
+
+    def test_gitea_api_writes(self):
+        open(f"{self.gates}/submit_factory", "w").close()
+        try:
+            self.blocked("unit", "git-obs", "api", "-X", "POST", "/repos/o/r/pulls")
+            self.blocked("unit", "git-obs", "api", "-X", "PUT", "/repos/tester/r/pulls/1/merge")
+            self.blocked("unit", "git-obs", "api", "-X", "POST", "/repos/tester/r/issues/1/comments")
+            self.ok("unit", "git-obs", "api", "-X", "PATCH", "/repos/tester/r/pulls/1")
+            self.ok("unit", "git-obs", "api", "/repos/o/r/pulls/1")
+        finally:
+            os.remove(f"{self.gates}/submit_factory")
+
+    def test_branch_target_must_be_home(self):
+        self.blocked("unit", "osc", "branch", "graphics", "tiff", "devel:tools")
+        self.blocked("functional", "osc", "branch", "graphics", "tiff", "devel:tools")
+
+    def test_ci_with_path_argument(self):
+        foreign = f"{self.tmp}/co/home:tester:branches:graphics/tiff"
+        path = f"{self.tmp}/co/home:tester:branches:graphics"
+        self.ok("unit", "osc", "ci", "-m", "x", path)
+        other = f"{self.tmp}/co/foreign"
+        os.makedirs(f"{other}/.osc")
+        open(f"{other}/.osc/_project", "w").write("graphics")
+        self.blocked("unit", "osc", "ci", "-m", "x", other)
+
+    def test_delete_requests(self):
+        for c in ("deletereq", "dr", "changedevelrequest", "cr"):
+            self.blocked("unit", "osc", c, "graphics", "tiff")
+
+    def test_git_aliases_and_config_overrides(self):
+        url = "gitea@src.opensuse.org:tester/tiff.git"
+        self.blocked("unit", "git", "-c", "alias.p=push", "p", "origin", "main", FAKE_URL=url)
+        self.blocked("unit", "git", "-c", "core.hooksPath=/tmp", "status")
+
     def test_submission_gate_still_closed(self):
         self.blocked("functional", "osc", "sr", "-m", "x", "graphics",
                      cwd=self.co("home:tester:branches:installed-tests:graphics"))

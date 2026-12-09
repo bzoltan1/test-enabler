@@ -62,12 +62,15 @@ RUNTIME_GATE_ROUNDS = int(E.get("RUNTIME_GATE_ROUNDS", 2))
 LIMITS = {
     "local_builds": int(E.get("LOCAL_BUILD_LIMIT", 12)),
     "review_rounds": int(E.get("REVIEW_ROUNDS", 4)),
-    "obs_rounds": int(E.get("OBS_ROUNDS", 4)),
+    "obs_rounds": int(E.get("OBS_ROUNDS", 2)),
     "wall_hours": float(E.get("WALL_HOURS", 24)),
 }
 SUBMIT = {"factory": E.get("SUBMIT_FACTORY", "1") == "1",
           "sle": E.get("SUBMIT_SLE", "0") == "1"}
 COST_LIMIT_USD = float(E.get("COST_LIMIT_USD", 0) or 0)   # 0 = no limit
+# Total tokens (priced and unpriced) per package: the container models
+# have no price, so the USD limit alone never stops a run.
+TOKEN_LIMIT = int(E.get("TOKEN_LIMIT", 30_000_000))
 # Extra reviewer models run in parallel with the primary reviewer on the
 # same prompt. Their verdicts are recorded for comparison only.
 def shadow_name(model):
@@ -557,6 +560,16 @@ discover a missing target on their own."""
         if g.get("command") and not (isinstance(g["command"], list)
                                      and all(isinstance(x, str) for x in g["command"])):
             problems.append("'runtime_gate.command' must be a JSON list of strings (argv)")
+        else:
+            cmd, inv = list(g.get("command") or []), rep.get("invocation") or ""
+            while cmd and os.path.basename(cmd[0]) in ("xvfb-run", "env"):
+                cmd = cmd[1:]
+            if inv and cmd and cmd[-1] != inv and cmd[0] != inv:
+                problems.append(f"runtime_gate.command must run the documented invocation "
+                                f"{inv!r} (optionally behind xvfb-run), not {cmd[-1]!r}")
+            inst = g.get("install") or []
+            if inst and inst != [sub]:
+                problems.append(f"runtime_gate.install must be empty or [{sub!r}]")
         if g.get("rpms") and not os.path.isdir(g["rpms"]):
             problems.append(f"runtime_gate.rpms {g['rpms']!r} is not a directory")
         if g.get("checkout") and not g.get("project") and \
@@ -844,11 +857,16 @@ class Run(FunctionalMode):
         return total
 
     def check_budget(self):
-        if COST_LIMIT_USD <= 0:
+        if COST_LIMIT_USD <= 0 and TOKEN_LIMIT <= 0:
             return
-        usd = self.costs()["usd"]
-        if usd > COST_LIMIT_USD:
-            raise Stop("limit_cost", f"priced model cost ${usd:.2f} exceeds "
+        tot = self.costs()
+        used = sum(m.get("input", 0) + m.get("output", 0) + m.get("cache_read", 0) +
+                   m.get("cache_write", 0) for m in (tot.get("by_model") or {}).values())
+        if TOKEN_LIMIT > 0 and used > TOKEN_LIMIT:
+            raise Stop("limit_tokens", f"{used / 1e6:.1f}M tokens used, above "
+                       f"TOKEN_LIMIT={TOKEN_LIMIT / 1e6:.1f}M")
+        if COST_LIMIT_USD > 0 and tot["usd"] > COST_LIMIT_USD:
+            raise Stop("limit_cost", f"priced model cost ${tot['usd']:.2f} exceeds "
                        f"COST_LIMIT_USD=${COST_LIMIT_USD:.2f}")
 
     def check_deadline(self):
@@ -1181,10 +1199,11 @@ Do steps 2 to 9 of the master prompt for this phase, up to and
 including the local gate (green local build with %check, tests
 counted from the log, spec-cleaner, source_validator, changes lint)
 and the draft request. The pushback analysis in step 8 is required.
-Branch with `osc branch` (or fork for git). After the local gate,
-commit and push to your own home branch or fork so OBS/IBS builds the
-full matrix; that is allowed and expected. Do not open the submit
-request, maintenance request or PR: the orchestrator opens those gates.
+Branch with `osc branch` (or fork for git) but DO NOT commit or push
+yet: the reviewer approves the change first, and the publish step after
+the review commits and pushes it so OBS/IBS builds the full matrix. Do
+not open the submit request, maintenance request or PR: the orchestrator
+opens those gates.
 
 Write the full diff of your change to the phase directory
 (`osc diff` in the checkout, or `git diff` against the base).
@@ -1297,6 +1316,11 @@ When the report is written, end your turn with one line: REPORT WRITTEN.
         """
         started = ts()
         results = {}
+        # A verdict file that exists before the reviewer ran is not a
+        # verdict: the worker can write /results.
+        for stale in [out] + [out.replace(".json", f".{w}.json") for w in SHADOWS]:
+            if os.path.exists(stale):
+                os.remove(stale)
         # Keep what this round reviewed: change.diff is overwritten later.
         diff = f"{self.phase_dir(phase)}/change.diff"
         if os.path.exists(diff):
@@ -1432,8 +1456,9 @@ push. End with: REPORT WRITTEN."""
 - git workflow: push to your fork's feature branch only (DRY RUN, no
   PR). Without a PR there is no staging build; say so in the report."""
         else:
-            how = f"""- IBS: `osc ci` in the mbranch checkout(s) (home:{OBS_USER} project),
-  which builds all codestreams there. No maintenance request yet.
+            how = f"""- IBS: `osc ci` in your branch project(s), one per codestream
+  (home:{OBS_USER}:branches:...), which build there. No maintenance
+  request yet.
 - {IBS_GITEA} (SLFO), if in scope: push to your fork's feature branch.
   """ + ("Open the PR with a \"WIP: \" title prefix." if SUBMIT["sle"] else
          "No PR (DRY RUN).")
@@ -1538,16 +1563,14 @@ discover a missing target on their own."""
             if verdict == "approve":
                 minor = [f for f in rv.get("findings") or []
                          if f.get("severity") in ("minor", "nit")]
-                if minor and FUNCTIONAL:
-                    self.worker(phase, f"polish{rnd}", self.f_msg_polish(phase, rnd))
-                    self.get_report(phase, f"polish{rnd}", "Apply the text-only findings.")
-                elif minor:
+                if minor:
                     self.worker(phase, f"polish{rnd}", f"""The reviewer approved (round {rnd}) with minor findings:
 {pd}/review-{rnd}.json
-Apply the ones that only touch text: the .changes entry, the request
-message, spec comments. Skip any that would change spec code (note
-them in the report notes instead), so no rebuild is needed. Update the
-diff file and {pd}/report.json. End with: REPORT WRITTEN.""")
+Apply only the ones that touch the .changes entry or the request
+message. Do not edit the spec, a patch or a source, not even a comment:
+the last build must match the final sources. Note the other findings in
+the report notes. Update the diff file and {pd}/report.json. End with:
+REPORT WRITTEN.""")
                     self.get_report(phase, f"polish{rnd}", "Apply the text-only findings.")
                 return rv
             if verdict == "reject_impossible":
@@ -1574,10 +1597,9 @@ diff file and {pd}/report.json. End with: REPORT WRITTEN.""")
             rnd = ph["claim_round"]
             self.save()
             if rnd > 2:
-                self.log("claim disputed twice; keeping the worker's claim for a human")
-                rep["reason"] = (rep.get("reason", "") + " [reviewer disputed this claim, "
-                                 f"see {self.phase_dir(phase)}/claim-review-*.json]")
-                return rep
+                self.log("claim disputed twice; it does not stand")
+                raise Stop("blocked", "the reviewer disputed the claim twice: "
+                           + str(rep.get("reason", ""))[:400])
             out = f"{self.phase_dir(phase)}/claim-review-{rnd}.json"
             msg_t = f"""You are the reviewer of the unit test enabler. Package {self.pkg},
 phase {phase}. The worker did not make a change and claims outcome
@@ -1608,9 +1630,12 @@ of tool steps you can only reply in text). End with: REVIEW WRITTEN."""
                                lambda o: msg_t.replace("@@OUT@@", o).replace("@@REASON@@", reason),
                                out)
             self.log(f"claim review {rnd}: {rv.get('verdict')}")
-            if rv.get("verdict") != "dispute":
+            if rv.get("verdict") == "confirm":
                 rep["claim_confirmed_by_reviewer"] = rv.get("summary")
                 return rep
+            if rv.get("verdict") != "dispute":
+                self.log(f"claim review {rnd}: no valid verdict; retrying")
+                continue
             self.worker(phase, f"claimfix{rnd}",
                         f"The reviewer disputes your claim: {out}\nRe-check the "
                         "findings. Either do the work (local gate, diff, report with "
@@ -1786,7 +1811,8 @@ of tool steps you can only reply in text). End with: REVIEW WRITTEN."""
             except Exception as e:
                 msg = str(e)
                 self.log(f"poll error: {msg}")
-                if "HTTP Error 404" in msg and "Project not found" in msg:
+                if "HTTP Error 404" in msg and ("Project not found" in msg or
+                                                "unknown package" in msg):
                     prj = self.staging_project(rep)
                     if prj and any(t["project"] != prj for t in targets
                                    if "api.opensuse.org" in t["api"]):

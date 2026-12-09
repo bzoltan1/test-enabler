@@ -128,6 +128,25 @@ class AutoLessons(unittest.TestCase):
         self.assertEqual(other["lessons"][0]["mirror_of"], "F001")
         self.assertIn("unit mode", open(f"{self.unit}/LESSONS_AUTO.md").read())
 
+    def test_other_mode_lessons_not_mirrored(self):
+        self.apply(add=[self.lesson("Run runtime-test on the installed -tests RPM.", scope="both")])
+        other = json.load(open(f"{self.unit}/LESSONS_AUTO.json"))
+        self.assertEqual(other["lessons"], [])
+        _, st = self.apply(add=[self.lesson("Use chrpath to strip RUNPATH.", scope="both")])
+        self.assertEqual(len(json.load(open(f"{self.unit}/LESSONS_AUTO.json"))["lessons"]), 1)
+
+    def test_recheck_retires_wrong_mode(self):
+        self.apply(add=[self.lesson("Use chrpath to strip RUNPATH.", scope="both")])
+        # simulate an old bad copy in unit mode
+        st = json.load(open(f"{self.unit}/LESSONS_AUTO.json"))
+        st["lessons"].append({"id": "U099", "rule": "Install the -tests RPM under /usr/libexec",
+                              "category": "packaging", "scope": "mode", "evidence": [],
+                              "created": "x", "updated": "x", "status": "provisional"})
+        json.dump(st, open(f"{self.unit}/LESSONS_AUTO.json", "w"))
+        rc, out = run_learned(self.unit, self.func, self.res, "unit", "recheck")
+        self.assertIn("retired 1", out)
+        self.assertNotIn("U099", open(f"{self.unit}/LESSONS_AUTO.md").read())
+
     def test_veto_and_revert(self):
         self.apply(add=[self.lesson("Strip RUNPATH from installed test binaries with chrpath.")])
         run_learned(self.func, self.unit, self.res, "functional", "veto", "F001", "wrong")

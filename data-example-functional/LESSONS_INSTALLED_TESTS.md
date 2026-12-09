@@ -57,8 +57,9 @@ broke, and what the runtime gate must prove.
 - **Multibuild/man flavors**: a `-tests` subpackage in a flavor that deletes
   `%{_bindir}`/`%{_libdir}` in `%install` will be empty or break. Guard with
   `%if "%{build_flavor}" == ""`.
-- **SLE 15 shared spec**: guard additions with `%if 0%{?suse_version} > 1500`
-  so older builds do not change, or the maintenance update fails.
+- **Shared spec**: guard additions with `%if 0%{?suse_version} > 1500` only when
+  Leap 15 or SLE 15 build from this spec (check the devel project's repositories
+  first; otherwise the guard is dead code).
 - **Same tarball, same version.** Tests from git master vs the shipped release
   differ in error messages and behaviour; distribution patches change output.
 - **Test data must ship.** Fixtures, images, references that live in a separate
@@ -114,11 +115,12 @@ unattended container mode we do not spend time and tokens upstreaming it.
 
 When the design step finds this:
 - classify the package as "Needs upstream fix" instead of packaging it;
-- write `needs-upstream/<package>.md` from `needs-upstream/TEMPLATE.md`, with the
+- write `<phase dir>/needs-upstream.md` (template in the master prompt) with the
   evidence, the proposed upstream change and how to verify it;
 - if a test-only distro patch is small and reviewable, record it in the same
   file as the interim option and say it must be dropped once upstream ships it;
-- record the package in `progress.md` as `needs-upstream-fix` with the file path.
+- set outcome `needs_upstream` and `needs_upstream_file` in the report; the
+  orchestrator records it, do not edit `progress.md`.
 Do not mark it "cannot be done": it is a candidate once upstream takes the
 change, or once someone carries the patch.
 
