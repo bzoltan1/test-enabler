@@ -116,6 +116,9 @@ MODEL_LIMITS=
 # Curate every finished run's learnings into $ENABLER_DATA/LESSONS_AUTO.md
 # (host/learn.sh, run on container exit). 0 turns it off.
 AUTO_LEARN=1
+# Total tokens per package (priced or not, cache reads included) before a
+# run stops; 0 disables. One long worker call can read tens of millions.
+TOKEN_LIMIT=100000000
 # Model that curates the lessons (default: REVIEWER_MODEL), and the most
 # active automatic lessons per mode.
 CURATOR_MODEL=

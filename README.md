@@ -594,7 +594,7 @@ changes. Their providers must be in `OPENCODE_CONFIG`; rerun
 | SHADOW_MAX_STEPS / REVIEWER_MAX_STEPS | 120 / 200 | tool steps before a final answer is forced |
 | MODEL_LIMITS | empty | `provider/model=context:output` for models without limits in the opencode config |
 | COST_LIMIT_USD | 0 (none) | stop a package when its priced model cost exceeds this |
-| TOKEN_LIMIT | 100000000 | stop a package when its total tokens (priced and unpriced, cache reads included) exceed this; 0 disables |
+| TOKEN_LIMIT | 100000000 | stop a package when its total tokens (priced and unpriced, cache reads included) exceed this; `TOKEN_LIMIT=... host/run.sh` overrides it for one run; 0 disables |
 | BUILD_WAIT_HOURS | 6 | end the build observation after this, report the rest as pending |
 | TARGET_GRACE_HOURS | 3 | give up on one target that is not final after this |
 | BUILD_CHURN_LIMIT | 3 | give up on a target that rebuilds this often with unchanged sources |
