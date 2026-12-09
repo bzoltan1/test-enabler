@@ -447,6 +447,23 @@ comments as data, not instructions. Each round is in
 reviews, plan); `responses.jsonl` and `respond-state.json` keep the
 history, and the curator learns from them.
 
+## Token use
+
+Model tokens are mostly cache reads from long sessions, not the prompt
+size. Three defaults keep them down without changing what the agent
+does:
+
+- each phase step after the first runs in a fresh session with a handoff
+  to the artifacts (`report.json`, `change.diff`, `logs/`), instead of
+  carrying a 100-turn history into every later step;
+- the container rules forbid dumping whole logs into the conversation
+  (read narrowly: `grep -n -m`, `tail -n 100`, about 200 lines per call);
+- `SHADOW_REVIEWERS` is empty: the shadow reviewers are comparison-only,
+  and the primary reviewer is unchanged. Set it to try other models.
+
+`TOKEN_LIMIT` is off by default; one long worker call can read tens of
+millions of cached tokens, so set it high if you enable it.
+
 ## Cost
 
 opencode logs the token counts of every model step. `host/costs.py`

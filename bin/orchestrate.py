@@ -696,7 +696,7 @@ discover a missing target on their own."""
                     return res
                 problems = res["problems"]
             self.log(f"runtime gate {rnd} failed: {problems}")
-            self.worker(phase, f"runtimefix{rnd}", f"""The orchestrator ran your runtime_gate itself and it is not green:
+            self.worker(phase, f"runtimefix{rnd}", new_session=True, message=f"""The orchestrator ran your runtime_gate itself and it is not green:
 {chr(10).join('- ' + p for p in problems)}
 Log: {log}
 Output tail:
@@ -995,6 +995,15 @@ class Run(FunctionalMode):
     def worker(self, phase, step, message, new_session=False):
         ph = self.ph(phase)
         sid = None if new_session else ph.get("worker_session")
+        # Steps after the first start fresh: a long session re-reads its
+        # whole history on every turn, which is where most tokens go. The
+        # handoff points at the artifacts instead.
+        if new_session and os.path.exists(f"{self.phase_dir(phase)}/report.json"):
+            pd = self.phase_dir(phase)
+            message = (f"This is a new session for the next step of the same package. Your "
+                       f"checkout is under {self.wdir}; the phase record is {pd}/report.json "
+                       f"(the diff: {pd}/change.diff, the logs: {pd}/logs/). Read what you "
+                       "need there first and do not redo finished work.\n\n" + message)
         sid = self.agent(WORKER, message, phase, step, session=sid)
         if sid:
             ph["worker_session"] = sid
@@ -1074,7 +1083,7 @@ class Run(FunctionalMode):
             if attempt == 2:
                 break
             self.log(f"report problems: {probs}")
-            self.worker(phase, f"{step}-fixreport",
+            self.worker(phase, f"{step}-fixreport", new_session=True, message=
                         "Your report is not acceptable yet:\n- " + "\n- ".join(probs) +
                         f"\n\n{retry_note}\nFix this and rewrite {path}. "
                         "If the problem is that the work cannot be done, set outcome "
@@ -1588,7 +1597,7 @@ discover a missing target on their own."""
                 minor = [f for f in rv.get("findings") or []
                          if f.get("severity") in ("minor", "nit")]
                 if minor:
-                    self.worker(phase, f"polish{rnd}", f"""The reviewer approved (round {rnd}) with minor findings:
+                    self.worker(phase, f"polish{rnd}", new_session=True, message=f"""The reviewer approved (round {rnd}) with minor findings:
 {pd}/review-{rnd}.json
 Apply only the ones that touch the .changes entry or the request
 message. Do not edit the spec, a patch or a source, not even a comment:
@@ -1602,7 +1611,7 @@ REPORT WRITTEN.""")
             if verdict != "changes_requested":
                 self.log("reviewer wrote no valid verdict; counting the round and retrying")
                 continue
-            self.worker(phase, f"fixreview{rnd}", self.msg_fix_review(phase, rnd))
+            self.worker(phase, f"fixreview{rnd}", self.msg_fix_review(phase, rnd), new_session=True)
             rep = self.get_report(phase, f"fixreview{rnd}",
                                   "Address the review and pass the local gate again.")
             if rep["outcome"] != "ready":
@@ -1660,7 +1669,7 @@ of tool steps you can only reply in text). End with: REVIEW WRITTEN."""
             if rv.get("verdict") != "dispute":
                 self.log(f"claim review {rnd}: no valid verdict; retrying")
                 continue
-            self.worker(phase, f"claimfix{rnd}",
+            self.worker(phase, f"claimfix{rnd}", new_session=True, message=
                         f"The reviewer disputes your claim: {out}\nRe-check the "
                         "findings. Either do the work (local gate, diff, report with "
                         "outcome ready) or rewrite the report with stronger evidence "
@@ -1991,7 +2000,7 @@ of tool steps you can only reply in text). End with: REVIEW WRITTEN."""
                            f"still failing after {LIMITS['obs_rounds']} build rounds:\n" +
                            self.table(new))
             rnd = ph["obs_round"]
-            self.worker(phase, f"fixobs{rnd}", self.msg_fix_obs(phase, rnd, new, pre))
+            self.worker(phase, f"fixobs{rnd}", self.msg_fix_obs(phase, rnd, new, pre), new_session=True)
             rep = self.read_json(f"{self.phase_dir(phase)}/report.json")
             if rep.get("outcome") != "ready":
                 raise Stop(rep.get("outcome", "error_report"), rep.get("reason", ""))
@@ -2014,7 +2023,7 @@ of tool steps you can only reply in text). End with: REVIEW WRITTEN."""
                 # The fix changed the RPMs: the gate runs again before the push.
                 ph["runtime_round"] = 0
                 self.runtime_gate(phase)
-            self.worker(phase, f"pushfix{rnd}", self.msg_push_fix(phase))
+            self.worker(phase, f"pushfix{rnd}", self.msg_push_fix(phase), new_session=True)
             self.close_all_gates()
         return rows
 
@@ -2047,7 +2056,7 @@ of tool steps you can only reply in text). End with: REVIEW WRITTEN."""
         if not self.done(phase, "publish"):
             if phase == "factory" and SUBMIT["factory"] and rep.get("workflow") == "git":
                 self.gate("submit_factory")
-            self.worker(phase, "publish", self.msg_publish(phase))
+            self.worker(phase, "publish", self.msg_publish(phase), new_session=True)
             self.close_all_gates()
             rep = self.get_report(phase, "publish", "Publish and fill build_targets.")
             self.mark(phase, "publish")
@@ -2064,7 +2073,7 @@ of tool steps you can only reply in text). End with: REVIEW WRITTEN."""
             if ph.get("pending_at_end"):
                 cov.append("Still building or queued at the end:")
                 cov += ["  " + x for x in ph["pending_at_end"]]
-            self.worker(phase, "finalize",
+            self.worker(phase, "finalize", new_session=True, message=
                         self.msg_finalize(phase, self.table(rows) or "  (none)",
                                           "\n".join(cov)))
             self.close_all_gates()
@@ -2177,7 +2186,7 @@ The findings that changed the result, one line each.
 Keep it under 80 lines. End with: LEARNINGS WRITTEN."""
             try:
                 self.agent(WORKER, msg, phase, "learnings",
-                           session=self.ph(phase)["worker_session"], final=True)
+                           session=None, final=True)
             except Exception as e:
                 self.log(f"learnings call failed: {e}")
         parts = [f"# {self.pkg}: learnings ({ts()})\n",

@@ -78,7 +78,7 @@ out["constants"] = {"PROMPT": o.PROMPT, "LESSONS": o.LESSONS, "FIX_ORDER": o.FIX
 
 # --- flows, with the model calls captured instead of run
 cap = []
-r.worker = lambda phase, step, msg, new_session=False: cap.append((step, msg))
+r.worker = lambda phase, step, msg=None, new_session=False, message=None: cap.append((step, message or msg))
 r.get_report = lambda phase, step, note: {"outcome": "ready"}
 r.save = lambda: None
 r.log = lambda m: None
