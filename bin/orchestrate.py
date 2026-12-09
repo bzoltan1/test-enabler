@@ -207,6 +207,7 @@ time). Fields:
                    "api": "only with project"}},
   "skips": [{{"test": "name", "reason": "cause"}}],
   "needs_upstream_file": "{pd}/needs-upstream.md (outcome needs_upstream only)",
+  "evidence_files": ["{pd}/...log or file that proves a blocked, impossible, already_enabled or needs_upstream outcome"],
   "tracker_needed": "ready_for_sle only: the proposed bsc/jsc payload (product, component, summary, description)",
   "diff_file": "{pd}/change.diff (full diff of all changed files vs the base)",
   "changes_entry": "the exact .changes entry text",
@@ -242,6 +243,12 @@ The Factory phase is done. Its report:
 {json.dumps({k: fr.get(k) for k in ('outcome', 'reason', 'targets', 'requests', 'pattern', 'tests_subpackage', 'invocation', 'skips', 'test_history', 'runtime_runs')}, indent=1)}
 Factory diff: {self.rdir}/factory/change.diff
 Every SLE request must reference the Factory request: {', '.join(fr.get('requests') or []) or '(the -tests subpackage already exists in Factory, cite it)'}
+
+FIRST, before you branch, build or change anything: check for a bsc/jsc
+or a maintainer approval that asks for this change in SLE (the tracker
+check of step 6). If none exists, set outcome ready_for_sle at once: the
+prepared Factory diff in diff_file, the proposed bug payload in
+tracker_needed, and stop. Do not run the SLE build matrix first.
 
 Scope of this phase: every supported SLE 15 codestream on IBS
 (`osc -A ibs maintained <pkg>`; the SLE package name can differ) and
@@ -471,12 +478,14 @@ verified counts and the Factory reference). A human will run it."""
         return f"""All builds are done. Current results:
 {results_txt}
 
-1. For every repository that succeeded, confirm that {sub} was built
-   there (`osc -A <api> ls -b <project> <package> <repo> <arch>`).
-   Fetch the OBS binaries of Tumbleweed x86_64 (sle phase: the oldest
-   and the newest codestream) with `osc getbinaries ... -d
-   /work/rpms/obs-<repo>-<arch>` and run runtime-test on them with the
-   documented command. Fill obs_test_counts from those runtime logs.
+1. {"The change is a git dry run with no PR, so there is no staging project and no " +
+    "OBS build of it: leave obs_test_counts empty and say in the report notes that " +
+    "the runtime counts come from the local build." if (self.read_json(f"{pd}/report.json").get("workflow") == "git" and not submit) else
+    "For every repository that succeeded, confirm that " + sub + " was built there " +
+    "(`osc -A <api> ls -b <project> <package> <repo> <arch>`). Fetch the OBS binaries " +
+    "of Tumbleweed x86_64 (sle phase: the oldest and the newest codestream) with " +
+    "`osc getbinaries ... -d /work/rpms/obs-<repo>-<arch>` and run runtime-test on " +
+    "them with the documented command. Fill obs_test_counts from those runtime logs."}
 2. {act}
 3. Put every request/PR URL into requests and rewrite
    {pd}/report.json. End with: REPORT WRITTEN.
@@ -513,6 +522,10 @@ discover a missing target on their own."""
                 problems.append("ready_for_sle needs 'diff_file' with the prepared SLE change")
         if oc in claims and not rep.get("reason"):
             problems.append("outcome needs a 'reason' with evidence")
+        if oc in ("impossible", "blocked", "already_enabled"):
+            for f in rep.get("evidence_files") or []:
+                if not os.path.exists(f):
+                    problems.append(f"evidence_files entry {f!r} does not exist")
         if oc == "needs_upstream":
             f = rep.get("needs_upstream_file")
             if not f or not os.path.exists(f):
@@ -1173,6 +1186,12 @@ The Factory phase is done. Its report:
 {json.dumps({k: fr.get(k) for k in ('outcome', 'reason', 'targets', 'requests', 'skips', 'test_history', 'local_builds')}, indent=1)}
 Factory diff: {self.rdir}/factory/change.diff
 Every SLE request must reference the Factory request: {', '.join(fr.get('requests') or []) or '(Factory tests already enabled, cite the Factory change)'}
+
+FIRST, before you branch, build or change anything: check for a bsc/jsc
+or a maintainer approval that asks for this change in SLE (the tracker
+check of step 6). If none exists, set outcome ready_for_sle at once: the
+prepared Factory diff in diff_file, the proposed bug payload in
+tracker_needed, and stop. Do not run the SLE build matrix first.
 
 Scope of this phase: every supported SLE 15 codestream on IBS
 (`osc -A ibs maintained <pkg>`; the SLE package name can differ) and

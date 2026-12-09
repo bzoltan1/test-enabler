@@ -3,15 +3,16 @@
 # and no results directory yet. Validated rows from sle15_fix_order.csv
 # come first, ordered by priority_rank; rows with no matched bug from
 # sle15_fix_order_zero.csv follow in their difficulty order:
-#   STATUSES (default "valid weak_reference") selects which validated rows
-#   count; already_enabled rows are never returned.
+#   STATUSES (default "valid") selects which validated rows count;
+#   "weak_reference" rows (a Debian dh_auto_test default only) are not
+#   picked unless asked for; already_enabled rows are never returned.
 # Packages listed in $ENABLER_DATA/HOLD.txt are never returned (one name
 # per line, # comments allowed).
 # --mode functional reads tests_fix_order.csv (and tests_fix_order_zero.csv)
 # from the functional data directory and skips its own results; rows
 # without a list_status count as valid.
 source "$(dirname "$0")/common.sh"
-python3 - "${1:-5}" "$data" "$RESULTS" "${STATUSES:-valid weak_reference}" "$LIST" <<'PY'
+python3 - "${1:-5}" "$data" "$RESULTS" "${STATUSES:-valid}" "$LIST" <<'PY'
 import csv, os, re, sys
 n, data, res, statuses = int(sys.argv[1]), sys.argv[2], sys.argv[3], set(sys.argv[4].split())
 LIST = sys.argv[5]

@@ -186,8 +186,9 @@ def evidence_ok(ev, allowed):
 MODE_TERMS = {
     "unit": re.compile(r"runtime-test|(?<!\w)-tests\b|installed-tests|tests_subpackage|"
                        r"libexecdir.*tests|SUMMARY: pass|runtime gate|runtime_gate", re.I),
-    "functional": re.compile(r"%check|BUILD_TESTING|\bctest\b|meson test|make check|"
-                             r"testresults flavor|unit tests?run", re.I),
+    "functional": re.compile(r"enable (the |upstream )?unit tests? in %check|"
+                             r"%check.{0,30}BUILD_TESTING|testresults flavor|"
+                             r"make check.{0,30}\(unit|the unit suite\)", re.I),
 }
 
 

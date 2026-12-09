@@ -392,9 +392,9 @@ def gitea_cli(prog, args):
             if not re.match(rf"^/repos/{re.escape(USER)}/", path):
                 block(f"'{prog} api -X {method} {path}': writes only under /repos/{USER}/")
     creating = re.search(r"\b(pr|pulls?)\s+(create|new|open)\b", joined) or \
-        re.search(r"\b(pr|pulls?)\s+(merge|approve|close)\b", joined)
+        re.search(r"\b(pr|pulls?)\s+(merge|approve|close|reopen)\b", joined)
     if creating:
-        if re.search(r"\b(merge|approve)\b", joined):
+        if re.search(r"\b(merge|approve|close|reopen)\b", joined):
             block(f"'{prog} {joined}' is a maintainer action")
         host_sle = bool((IBS_TEA_LOGIN and IBS_TEA_LOGIN in args) or
                         (IBS_GITEA and IBS_GITEA in joined))

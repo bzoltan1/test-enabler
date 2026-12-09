@@ -458,6 +458,14 @@ class Guard(unittest.TestCase):
             os.remove(f"{self.gates}/submit_factory")
             os.remove(f"{self.gates}/submit_sle")
 
+    def test_pr_close_is_maintainer_action(self):
+        open(f"{self.gates}/submit_factory", "w").close()
+        try:
+            self.blocked("unit", "git-obs", "pr", "close", "a/b#1")
+            self.blocked("functional", "git-obs", "pr", "reopen", "a/b#1")
+        finally:
+            os.remove(f"{self.gates}/submit_factory")
+
     def test_gitea_api_writes(self):
         open(f"{self.gates}/submit_factory", "w").close()
         try:
@@ -495,6 +503,15 @@ class Guard(unittest.TestCase):
         self.blocked("functional", "osc", "sr", "-m", "x", "graphics",
                      cwd=self.co("home:tester:branches:installed-tests:graphics"))
         self.blocked("unit", "osc", "rq", "accept", "1")
+
+
+class DeploymentDefaults(unittest.TestCase):
+    def test_build_rounds_match(self):
+        for f in ("host/run.sh", "host/common.sh"):
+            txt = open(os.path.join(HERE, f)).read()
+            self.assertIn('OBS_ROUNDS:-2', txt, f)
+        txt = open(os.path.join(HERE, "bin", "orchestrate.py")).read()
+        self.assertIn('"obs_rounds": int(E.get("OBS_ROUNDS", 2))', txt)
 
 
 class HostModeSelection(unittest.TestCase):

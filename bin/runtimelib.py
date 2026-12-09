@@ -86,6 +86,9 @@ def parse_text(text):
             res["problems"].append("the SUMMARY line has no fail= count")
         elif res["fail"] > 0:
             res["problems"].append(f"{res['fail']} test(s) failed")
+        if res["pass"] and res["skip"] and res["skip"] > res["pass"]:
+            res["problems"].append(f"{res['skip']} test(s) skipped, more than the "
+                                   f"{res['pass']} that passed: the suite is gutted")
     res["ok"] = not res["problems"]
     return res
 
