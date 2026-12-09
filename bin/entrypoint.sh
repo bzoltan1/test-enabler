@@ -37,6 +37,8 @@ if [ -r /run/aws-bedrock/creds.json ]; then
   printf '[profile bedrock]\nregion = %s\ncredential_process = cat /run/aws-bedrock/creds.json\n' \
     "${AWS_REGION:-eu-central-1}" > ~/.aws/config
   chmod 600 ~/.aws/config
+  # The provider names the profile, but the SDK only reads it when selected.
+  export AWS_PROFILE=bedrock AWS_SDK_LOAD_CONFIG=1
 fi
 
 cat > ~/.ssh/config <<EOF
