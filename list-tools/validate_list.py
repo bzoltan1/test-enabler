@@ -67,7 +67,7 @@ import threading
 import time
 _rl = threading.Lock()
 _last = [0.0]
-UA = os.environ.get("REPOLOGY_UA", "unit-test-enabler list validation")
+UA = os.environ.get("REPOLOGY_UA", "test-enabler list validation")
 
 
 def repology(pkg):

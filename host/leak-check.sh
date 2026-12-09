@@ -28,7 +28,7 @@ pats+=('-----BEGIN [A-Z ]*PRIVATE KEY' 'ghp_[A-Za-z0-9]{30,}' 'glpat-[A-Za-z0-9_
 re=$(IFS='|'; echo "${pats[*]}")
 # Allowed lines: the public clone URL, plus the regexes in .leak-allow
 # (intentional mentions such as the credit to a skill's author).
-allow='github\.com/[A-Za-z0-9-]+/unit-test-enabler'
+allow='github\.com/[A-Za-z0-9-]+/(unit-)?test-enabler'
 [ -r "$top/.leak-allow" ] && while IFS= read -r l; do
   [ -n "$l" ] && [ "${l#\#}" = "$l" ] && allow="$allow|$l"
 done < "$top/.leak-allow"

@@ -1,12 +1,17 @@
-# unit-test-enabler
+# test-enabler
 
-Containerized coding agents that enable upstream unit tests (`%check`)
-in openSUSE Factory and SUSE Linux Enterprise packages, one package per
-container, from implementation to a submit request ready for human
-review.
+Containerized coding agents that enable the upstream tests of openSUSE
+Factory and SUSE Linux Enterprise packages, one package per container,
+from implementation to a submit request or pull request ready for human
+review. Two modes share the tools:
 
-The same tools also ship upstream functional tests as installable
-`<name>-tests` subpackages (`--mode functional`, see "Modes" below).
+- **unit** (default): enable the upstream unit tests in `%check`;
+- **functional**: ship the upstream functional tests as an installable
+  `<name>-tests` subpackage and prove they run installed (see "Modes").
+
+Next to them: automatic lessons from finished runs, an external review
+of the prompts and code, audits of submitted changes, and a responder
+for maintainer comments.
 
 The container image, the scripts and an example data directory are in
 this repository. You bring your own credentials (as podman secrets), your
@@ -47,7 +52,7 @@ and can send the worker back.
 ## Setup
 
 ```bash
-git clone https://github.com/bzoltan1/unit-test-enabler.git && cd unit-test-enabler
+git clone https://github.com/bzoltan1/test-enabler.git && cd test-enabler
 cp -r data-example ~/test-enabler-data   # then put your package list there
 ./setup.sh                               # first run creates enabler.conf, then stops
 $EDITOR enabler.conf                     # identity, hosts, data dir, credential paths, skills source
