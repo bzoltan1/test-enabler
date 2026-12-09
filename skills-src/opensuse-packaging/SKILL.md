@@ -110,7 +110,7 @@ Each block has an `agents/<block>.md` playbook (`triage`, `update-build`, `submi
 
 ## OBS vs IBS
 
-There are **two separate build services** and this skill assumes one: **OBS** (`api.opensuse.org`) hosts `openSUSE:*`, `devel:*`, `home:*`; **IBS** (`api.suse.de`, SUSE-internal) hosts `SUSE:SLE-*` / `SUSE:Devel:*` and needs its own `osc` config and network access. **`osc search` from OBS shows IBS targets too — visibility is not actionability:** an OBS checkout submits only to OBS targets, so never propose `SUSE:SLE-*:Update`; offer `openSUSE:Backports:*:Update` / `openSUSE:Leap:*:Update`, and if the user wants IBS, say up front that you would have to switch.
+There are **two separate build services** and this skill assumes one: **OBS** (`api.opensuse.org`) hosts `openSUSE:*`, `devel:*`, `home:*`; **IBS** (`the IBS API`, SUSE-internal) hosts `SUSE:SLE-*` / `SUSE:Devel:*` and needs its own `osc` config and network access. **`osc search` from OBS shows IBS targets too — visibility is not actionability:** an OBS checkout submits only to OBS targets, so never propose `SUSE:SLE-*:Update`; offer `openSUSE:Backports:*:Update` / `openSUSE:Leap:*:Update`, and if the user wants IBS, say up front that you would have to switch.
 
 → `references/submit-watch.md` "Picking the right target project"
 

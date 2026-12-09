@@ -123,7 +123,13 @@ def main():
     files = [os.path.relpath(os.path.join(r, f), stage)
              for r, _, fs in os.walk(stage) for f in fs]
     ids = identifiers()
-    rules = RULES + [("*", re.escape(i), "<redacted>", False) for i in ids]
+    rules = RULES + [
+        # Internal build-service hosts named in the prompt/config: keep the
+        # skill usable without republishing a deployment's host names.
+        ("*", r"api\.suse\.de", "the IBS API", False),
+        ("*", r"build\.suse\.de", "the IBS web UI", False),
+        ("*", r"src\.suse\.de", "the IBS Gitea", False),
+    ] + [("*", re.escape(i), "<redacted>", False) for i in ids]
     for rel_glob, rx, rep, required in rules:
         targets = files if rel_glob == "*" else [rel_glob]
         hits = 0
