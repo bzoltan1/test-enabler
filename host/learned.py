@@ -36,9 +36,14 @@ import enabler_mode  # noqa: E402  (strips --mode from sys.argv)
 
 MODE = enabler_mode.MODE
 RES = enabler_mode.RES
-DATA = os.environ.get("ENABLER_DATA", "")
-OTHER = {"unit": os.environ.get("ENABLER_DATA_FUNCTIONAL", ""),
-         "functional": os.environ.get("UNIT_DATA", "")}[MODE]
+_E = os.environ
+# The store of the mode, whichever ENABLER_DATA the caller exported (a
+# shell that sourced common.sh in unit mode still names both).
+_unit = _E.get("UNIT_DATA") or (_E.get("ENABLER_DATA", "") if MODE == "unit" else "")
+_func = _E.get("ENABLER_DATA_FUNCTIONAL") or \
+    (_E.get("ENABLER_DATA", "") if MODE == "functional" else "")
+DATA = _func if MODE == "functional" else _unit
+OTHER = _unit if MODE == "functional" else _func
 PREFIX = {"unit": "U", "functional": "F"}
 MAX = int(os.environ.get("MAX_AUTO_LESSONS", 60))
 CATEGORIES = ("candidates", "source-and-history", "packaging", "build", "tests", "runtime",
