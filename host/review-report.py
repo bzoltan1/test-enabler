@@ -149,6 +149,8 @@ def main():
                     "build rounds | time to approval | phase time | reviewer USD | requests |",
                     "|---|---|---|---|---|---|---|---|---|---|---|"]
     for sfile in sorted(glob.glob(f"{RES}/*/state.json")):
+        if os.path.basename(os.path.dirname(sfile)).startswith("_"):
+            continue
         rdir = os.path.dirname(sfile)
         pkg = os.path.basename(rdir)
         st = json.load(open(sfile))

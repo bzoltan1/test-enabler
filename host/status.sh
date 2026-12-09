@@ -67,6 +67,8 @@ except Exception:
 
 rows = []
 for path in glob.glob(os.path.join(results, "*", "state.json")):
+    if os.path.basename(os.path.dirname(path)).startswith("_"):
+        continue
     try:
         s = json.load(open(path))
     except Exception:

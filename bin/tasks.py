@@ -191,8 +191,12 @@ Your final reply must also contain the same JSON object. End with: CURATION WRIT
     recover_json(run, CURATOR, "curate", f"c{ts}", out, "add")
     cost = phase_cost(O, run, "curate", f"c{ts}")
     write_json(f"{pd}/cost.json", cost)
+    ok = os.path.exists(out)
+    run.state.update(outcome="curated" if ok else "error_report", finished=O.ts(),
+                     reason=f"{len(inputs)} run(s) curated" if ok else "the curator wrote no proposal")
+    run.save()
     print(f"CURATE {out} cost=${cost['usd']:.2f}")
-    return 0 if os.path.exists(out) else 1
+    return 0 if ok else 1
 
 
 # ===================================================================== revise

@@ -53,6 +53,8 @@ def main():
     prices = costlib.load_prices(os.path.join(HERE, "prices.json"))
     stats, md = {}, ["# Reviewer comparison", ""]
     for rdir in sorted(glob.glob(f"{RES}/*/")):
+        if os.path.basename(rdir.rstrip("/")).startswith("_"):
+            continue
         pkg = os.path.basename(rdir.rstrip("/"))
         st = load(f"{rdir}state.json") or {}
         models = st.get("models", {})

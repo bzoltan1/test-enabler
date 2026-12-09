@@ -56,6 +56,8 @@ def main():
     prices = costlib.load_prices(os.path.join(HERE, "prices.json"))
     runs = []
     for d in sorted(glob.glob(os.path.join(RES, "*", "state.json"))):
+        if os.path.basename(os.path.dirname(d)).startswith("_"):
+            continue
         rdir = os.path.dirname(d)
         pkg = os.path.basename(rdir)
         st = json.load(open(d))
