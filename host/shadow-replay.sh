@@ -6,6 +6,7 @@
 # Compare with host/compare-reviewers.py. Runs packages in parallel.
 set -euo pipefail
 source "$(dirname "$0")/common.sh"
+require_aws_creds
 [ -n "${SHADOW_REVIEWERS:-}" ] || { echo "set SHADOW_REVIEWERS" >&2; exit 2; }
 [ $# -ge 1 ] || { echo "usage: $0 <package>..." >&2; exit 2; }
 for pkg in "$@"; do

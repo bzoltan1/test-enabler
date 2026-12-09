@@ -13,9 +13,21 @@ def results(api, prj, pkg=None):
         raise RuntimeError(out.stderr.strip()[-500:])
     rows = []
     for r in ET.fromstring(out.stdout).findall("result"):
+        # A broken/disabled/excluded/unresolvable result means the
+        # repository itself is not usable. The per-package <status> can be
+        # stale ("succeeded" from an older build) or "unknown" on a branch,
+        # which would otherwise hide the broken repository and make the
+        # orchestrator wait for it forever.
+        rescode = r.get("code") or ""
         for s in r.findall("status"):
+            code = s.get("code")
+            if rescode in ("broken", "disabled", "excluded", "unresolvable"):
+                code = rescode
+            elif code == "unknown" and rescode:
+                code = rescode
             rows.append({"repo": r.get("repository"), "arch": r.get("arch"),
-                         "package": s.get("package"), "code": s.get("code"),
+                         "package": s.get("package"), "code": code,
+                         "rescode": rescode,
                          "details": (s.findtext("details") or "").strip(),
                          "repostate": r.get("state"), "dirty": r.get("dirty") == "true"})
     return rows

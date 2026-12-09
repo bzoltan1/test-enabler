@@ -3,6 +3,7 @@
 # the learnings step existed):  host/backfill-learnings.sh gvfs dovecot
 set -euo pipefail
 source "$(dirname "$0")/common.sh"
+require_aws_creds
 for pkg in "$@"; do
   [ -e "$here/results/$pkg/learnings.md" ] && { echo "$pkg: has learnings.md"; continue; }
   podman run --rm --userns=keep-id:uid=1000,gid=1000 "${SECRET_ARGS[@]}" \

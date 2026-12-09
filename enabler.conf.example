@@ -53,13 +53,22 @@ OPENCODE_CONFIG=$HOME/.config/opencode/opencode.json
 # Google application default credentials, only needed when a
 # google-vertex/... model is configured.
 VERTEX_ADC=$HOME/.config/gcloud/application_default_credentials.json
+# amazon-bedrock/... models only: host/aws-refresh.sh exports the
+# short-lived role credentials of AWS_HOST_PROFILE (a working host profile,
+# e.g. SSO plus role) into AWS_CREDS_DIR, which the containers mount
+# read-only. They never see the SSO token. The container profile is named
+# "bedrock", matching the provider config.
+AWS_HOST_PROFILE=bedrock
+AWS_CREDS_DIR=$HOME/.cache/test-enabler/aws
+AWS_REGION=eu-central-1
 
 # --- skills ---------------------------------------------------------------
 # The openSUSE-packaging skill is not part of this repository. Point to a
 # local copy (directory containing opensuse-packaging/) or a git repo.
 SKILLS_SRC=$HOME/.config/opencode/skills
-SKILLS_GIT=
-SKILLS_REF=main
+# The upstream skill repo keeps the skill under skills/opensuse-packaging.
+SKILLS_GIT=https://github.com/openSUSE/openSUSE-packaging-skill
+SKILLS_REF=v3.28.0
 # Extra names to scrub from the skills (comma-separated), for example
 # the skill author's user name. OBS_USER, GIT_NAME, GIT_EMAIL always are.
 SANITIZE_EXTRA_IDS=
@@ -85,6 +94,9 @@ BUILD_CHURN_LIMIT=3
 # can run many; builds queue for a slot. 2 or 3 is right for a 16 core,
 # 58 GB host. 0 disables the cap.
 BUILD_SLOTS=2
+# Keep a successful KVM build root for debugging. Failed roots are always
+# kept for debugfs. 0 removes green roots immediately.
+KEEP_BUILD_ROOT=0
 # Context and output limits for models your opencode config does not
 # describe: provider/model=context:output, comma-separated. Set context
 # below the backend's hard limit so opencode compacts before a large read

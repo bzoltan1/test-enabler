@@ -43,7 +43,7 @@ FIX_ORDER = "/data/sle15_fix_order.csv"
 OBS_USER = E["OBS_USER"]
 
 LIMITS = {
-    "local_builds": int(E.get("LOCAL_BUILD_LIMIT", 8)),
+    "local_builds": int(E.get("LOCAL_BUILD_LIMIT", 12)),
     "review_rounds": int(E.get("REVIEW_ROUNDS", 4)),
     "obs_rounds": int(E.get("OBS_ROUNDS", 4)),
     "wall_hours": float(E.get("WALL_HOURS", 24)),
@@ -62,6 +62,10 @@ SHADOWS = {shadow_name(m.strip()): m.strip()
            for m in E.get("SHADOW_REVIEWERS", "").split(",") if m.strip()}
 PRICES = "/opt/enabler/prices.json"
 POLL_SECONDS = int(E.get("POLL_SECONDS", 600))
+# The git workflow's staging bot creates the PR's OBS project minutes after
+# the PR opens; until then the project is a 404.
+STAGING_WAIT_SECONDS = int(E.get("STAGING_WAIT_SECONDS", 3600))
+STAGING_BOT = "autogits_obs_staging_bot"
 PENDING_GRACE_HOURS = float(E.get("PENDING_GRACE_HOURS", 6))
 BUILD_WAIT_HOURS = float(E.get("BUILD_WAIT_HOURS", 6))
 TARGET_GRACE_HOURS = float(E.get("TARGET_GRACE_HOURS", 3))
@@ -277,6 +281,12 @@ class Run:
         problems = []
         if "_error" in rep:
             return [f"report.json missing or not valid JSON ({rep['_error']})"]
+        for t in rep.get("build_targets") or []:
+            prj, pkg = t.get("project"), t.get("package")
+            if prj and pkg and prj.endswith("/" + pkg):
+                problems.append(
+                    f"build_targets project {prj!r} ends with the package name; "
+                    f"use {prj[:-(len(pkg) + 1)]!r} as project and {pkg!r} as package")
         oc = rep.get("outcome")
         if oc not in ("ready", "impossible", "blocked", "already_enabled"):
             problems.append("outcome must be ready, impossible, blocked or already_enabled")
@@ -379,7 +389,9 @@ Local builds: `local-build <repo> <arch>` inside the checkout (limit
                 "work_package is the real source that holds the code (wrappers such as "
                 "openssl or dovecot only require it). Work on work_package and its "
                 "Factory counterpart, but confirm it yourself first. If the validation "
-                "says the tests already run, verify and report already_enabled.\n")
+                "says the tests already run, verify it from a build log. "
+                "Report already_enabled only for the upstream unit tests in a "
+                "gating %check; a --help smoke loop or a non-fatal run is blocked.\n")
 
     def report_schema(self, phase):
         pd = self.phase_dir(phase)
@@ -413,6 +425,8 @@ time). Fields:
                 "evidence": "measurement or reference",
                 "answer": "how the change or the message answers it"}}],
   "requests": ["request or PR URLs you created"],
+  "evidence_files": ["/work/.../no_test_target_evidence.txt or saved log"],
+  "tracker_needed": "proposed bsc/jsc payload when a test-only SLE update has no tracker",
   "obs_test_counts": [{{"target": "repo/arch", "tests_passed": N, "log": "how you read it"}}],
   "unrelated_failures": [{{"repo": "", "arch": "", "evidence": ""}}],
   "notes": "anything a human must know"
@@ -430,12 +444,19 @@ The Factory phase is done. Its report:
 Factory diff: {self.rdir}/factory/change.diff
 Every SLE request must reference the Factory request: {', '.join(fr.get('requests') or []) or '(Factory tests already enabled, cite the Factory change)'}
 
-Scope of this phase: every maintained SLE 15 codestream on IBS
-(`osc -A ibs maintained <pkg>`; the SLE package name can differ) via
-`osc -A ibs mbranch`, and the SLFO / {IBS_GITEA} repo if one exists.
+Scope of this phase: every supported SLE 15 codestream on IBS
+(`osc -A ibs maintained <pkg>`; the SLE package name can differ) and
+the SLFO / {IBS_GITEA} repo if one exists. `supported_codestreams.txt`
+is a hint, not the support list: validate each Update project with
+`osc ls <project> <pkg>` and follow its `_link` to the real source.
+If several SP packages link to one incident source, branch it once and
+build the other SP repositories with --alternative-project.
 SLE ships older versions: adapt the change, do not copy the Factory
-spec. Do one local build against the oldest SLE 15 codestream you
-target (in the mbranch checkout) and one against the newest.
+spec. Build x86_64 and i586 for each codestream you target. If only one
+codestream qualifies, build both arches there and say so.
+Check for a bsc/jsc or maintainer approval before the final build
+matrix. If none exists, report blocked with the prepared diff and a
+proposed bug payload; do not spend the full matrix first.
 """
         else:
             extra = f"""
@@ -448,8 +469,10 @@ Do steps 2 to 9 of the master prompt for this phase, up to and
 including the local gate (green local build with %check, tests
 counted from the log, spec-cleaner, source_validator, changes lint)
 and the draft request. The pushback analysis in step 8 is required.
-Branch with `osc branch` (or fork for git) but DO NOT `osc ci` or
-`git push` yet: the reviewer must approve first.
+Branch with `osc branch` (or fork for git). After the local gate,
+commit and push to your own home branch or fork so OBS/IBS builds the
+full matrix; that is allowed and expected. Do not open the submit
+request, maintenance request or PR: the orchestrator opens those gates.
 
 Write the full diff of your change to the phase directory
 (`osc diff` in the checkout, or `git diff` against the base).
@@ -927,16 +950,76 @@ of tool steps you can only reply in text). End with: REVIEW WRITTEN."""
                 self.log(f"stale check skipped for {r['repo']}/{r['arch']}: {e}")
         return out
 
+    @staticmethod
+    def normalize_target(t):
+        """Strip a package name that was appended to the project path.
+
+        Workers sometimes write
+        {"project": "home:user:branches:Project/pkg", "package": "pkg"}.
+        The OBS API then rejects the query with HTTP 400 ("unknown
+        parameter 'locallink', 'multibuild'"); the project is
+        "home:user:branches:Project" and the package is separate.
+        """
+        prj, pkg = t.get("project"), t.get("package")
+        if prj and pkg and prj.endswith("/" + pkg):
+            t = dict(t)
+            t["project"] = prj[: -(len(pkg) + 1)]
+        return t
+
     def baseline_codes(self, rep):
         """What the devel project does on the same repo/arch, per (repo, arch)."""
         base = {}
         for t in rep.get("baseline_targets") or []:
+            t = self.normalize_target(t)
             try:
                 for r in self.fetch(t):
                     base[(r["repo"], r["arch"])] = r["code"]
             except Exception as e:
                 self.log(f"baseline fetch failed for {t}: {e}")
         return base
+
+    def staging_project(self, rep):
+        """OBS project the staging bot announced on the report's PR, or None.
+
+        Its name (e.g. GNOME:Factory:PullRequest:1358) carries the bot's
+        own counter, not the PR number, so the worker cannot know it when
+        it publishes; the bot's PR comment is the source of truth.
+        """
+        import urllib.request
+        for url in rep.get("requests") or []:
+            m = re.search(r"https://src\.opensuse\.org/([^/\s]+)/([^/\s]+)/pulls/(\d+)", str(url))
+            if not m:
+                continue
+            owner, repo, num = m.groups()
+            api = f"https://src.opensuse.org/api/v1/repos/{owner}/{repo}/issues/{num}/comments"
+            try:
+                with urllib.request.urlopen(api, timeout=60) as f:
+                    comments = json.load(f)
+            except Exception as e:
+                self.log(f"staging project lookup failed for {url}: {e}")
+                continue
+            for c in reversed(comments):
+                if (c.get("user") or {}).get("login") != STAGING_BOT:
+                    continue
+                p = re.search(r"(?:br\.opensuse\.org/status|build\.opensuse\.org/project/show)/"
+                              r"([A-Za-z0-9_.:+-]+)", c.get("body") or "")
+                if p:
+                    # Project names may contain dots; a trailing one ends the sentence.
+                    return p.group(1).rstrip(".")
+        return None
+
+    def retarget(self, phase, targets, prj):
+        """Point the OBS targets at prj and persist it for later steps."""
+        targets = [dict(t, project=prj) if "api.opensuse.org" in t["api"] else t
+                   for t in targets]
+        path = f"{self.phase_dir(phase)}/report.json"
+        rep = self.read_json(path)
+        rep["build_targets"] = targets
+        tmp = path + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(rep, f, indent=2)
+        os.replace(tmp, path)
+        return targets
 
     def wait_builds(self, phase, rep):
         """Wait for the in-scope targets, not for every inherited one.
@@ -950,7 +1033,7 @@ of tool steps you can only reply in text). End with: REVIEW WRITTEN."""
         After BUILD_WAIT_HOURS the whole wait ends and whatever is still
         building is reported as pending.
         """
-        targets = rep.get("build_targets") or []
+        targets = [self.normalize_target(t) for t in (rep.get("build_targets") or [])]
         if not targets:
             raise Stop("error_report", "no build_targets in the report after publish")
         base = self.baseline_codes(rep)
@@ -971,14 +1054,39 @@ of tool steps you can only reply in text). End with: REVIEW WRITTEN."""
         waiting_since = {}
         give_up = set()
         stale_since = None
+        poll_errors = 0
         while True:
             self.check_deadline()
             try:
                 rows = [r for t in targets for r in self.fetch(t)]
             except Exception as e:
-                self.log(f"poll error: {e}")
+                msg = str(e)
+                self.log(f"poll error: {msg}")
+                if "HTTP Error 404" in msg and "Project not found" in msg:
+                    prj = self.staging_project(rep)
+                    if prj and any(t["project"] != prj for t in targets
+                                   if "api.opensuse.org" in t["api"]):
+                        self.log(f"staging project announced on the PR: {prj}")
+                        targets = self.retarget(phase, targets, prj)
+                        continue
+                    if (now() - started).total_seconds() < STAGING_WAIT_SECONDS:
+                        self.log("staging project not created yet, waiting")
+                        time.sleep(min(POLL_SECONDS, 120))
+                        continue
+                # A 4xx is a client error (bad project/package or bad
+                # parameters) and will not fix itself. Three consecutive
+                # transient errors are also treated as fatal; sleeping
+                # until the wall-time limit hides the problem.
+                if "HTTP Error 4" in msg:
+                    raise Stop("error_report",
+                               f"build result polling failed permanently: {msg[:300]}")
+                poll_errors += 1
+                if poll_errors >= 3:
+                    raise Stop("error_report",
+                               f"build result polling failed {poll_errors} times: {msg[:300]}")
                 time.sleep(POLL_SECONDS)
                 continue
+            poll_errors = 0
             out = [r for r in rows if out_of_scope(r)]
             scope = [r for r in rows if not out_of_scope(r)]
             active = []
@@ -1165,6 +1273,14 @@ of tool steps you can only reply in text). End with: REVIEW WRITTEN."""
                                           "\n".join(cov)))
             self.close_all_gates()
             rep = self.get_report(phase, "finalize", "Finalize and list the requests.")
+            if rep.get("outcome") not in (None, "ready"):
+                # A finalize that ends blocked/impossible is a terminal
+                # human-gate result, not a missing request.
+                ph["status"] = "finished"
+                ph["outcome"] = rep["outcome"]
+                ph["reason"] = rep.get("reason", "")
+                self.save()
+                return ph["outcome"]
             if SUBMIT[phase] and not rep.get("requests"):
                 raise Stop("error_report", "finalize did not record any request URL")
             if not SUBMIT[phase] and not os.path.exists(f"{self.phase_dir(phase)}/submit_plan.md"):
@@ -1236,8 +1352,9 @@ of tool steps you can only reply in text). End with: REVIEW WRITTEN."""
 
 Write {self.rdir}/learnings-agent.md for the people who maintain this
 system and its prompt. Read your own reports, the review-*.json and
-claim-review-*.json files under {self.rdir}/ if there are any, and the
-logs you saved. Be
+claim-review-*.json files under {self.rdir}/ if there are any (skip
+files with `shadow` in the name; they are intentionally inaccessible),
+and the logs you saved. Be
 specific and evidence-based: name the file, the log line, the command.
 No praise, no summary of the work, nothing you did not observe.
 
@@ -1426,7 +1543,7 @@ def main():
         outcome, reason = s.outcome or "error", s.reason or ""
         for phase in phases:
             p = run.ph(phase)
-            if p["status"] == "running":
+            if p["status"] in ("running", "pending"):
                 p.update(status="finished", outcome=outcome, reason=reason)
         run.save()
     except Exception as e:

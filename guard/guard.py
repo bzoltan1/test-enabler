@@ -86,6 +86,23 @@ def osc(args):
             words.append(a)
     cmd = words[0] if words else ""
     pos = words[1:]
+    if cmd == "meta":
+        # meta has boolean -e/-c/-R/-f/--delete and value options that the
+        # generic parser above cannot tell apart. Reparse it so the project
+        # after the options is the target, not a message or file argument.
+        meta_value_opts = {"-a", "--attribute", "-F", "--file", "-r", "--revision",
+                          "-m", "--message", "-s", "--set", "--add"}
+        words, skip = [], False
+        for a in rest:
+            if skip:
+                skip = False
+                continue
+            if a in meta_value_opts:
+                skip = True
+                continue
+            if not a.startswith("-"):
+                words.append(a)
+        pos = words[1:]
 
     if cmd == "api":
         method, data = "GET", False
@@ -108,7 +125,20 @@ def osc(args):
     never = {"rdelete", "undelete", "release", "setdevelproject",
              "createincident", "lock", "unlock"}
     if cmd in never:
-        block(f"'osc {cmd}' is never allowed")
+        # A branch project is shared by every package branched from the
+        # same devel project. Deleting the project revokes all pending
+        # requests from it, so a worker may delete only its own package,
+        # never the project and never recursively.  osc rdelete syntax is
+        # PROJECT [PACKAGE]; a recursive or project-only call is blocked.
+        own_pkg = (
+            cmd == "rdelete"
+            and len(pos) >= 2
+            and re.match(rf"^home:{re.escape(USER)}:branches:", pos[0])
+            and not any(a in ("-r", "--recursive") for a in rest)
+        )
+        if not own_pkg:
+            block(f"'osc {cmd}' may only delete one package in "
+                  f"home:{USER}:branches:<project>, not a project")
     if cmd in ("rq", "request", "review"):
         sub = pos[0] if pos else ""
         if sub in ("accept", "decline", "reopen", "approve", "setincident",
@@ -130,8 +160,10 @@ def osc(args):
         if prj and not prj.startswith(f"home:{USER}"):
             block(f"commit to {prj}: only home:{USER}* is writable")
     writes_meta = cmd == "meta" and any(
-        a in ("-e", "--edit", "-F", "--file", "-d", "--delete", "--set")
-        or a.startswith(("--file=", "--set=")) for a in rest)
+        a in ("-e", "--edit", "-F", "--file", "-c", "--create", "-R",
+              "--remove-linking-repositories", "-s", "--set", "--add",
+              "--delete", "-d", "--data")
+        or a.startswith(("--file=", "--set=", "--add=")) for a in rest)
     if cmd in ("copypac", "linkpac", "setlinkrev", "detachbranch") or writes_meta:
         if cmd in ("copypac", "linkpac"):
             tgt = pos[2] if len(pos) >= 3 else ""
@@ -163,6 +195,8 @@ def git(args):
 
 
 def gitea_cli(prog, args):
+    if any(a in ("-h", "--help") for a in args) or (args and args[0] == "help"):
+        os.execv(REAL[prog], [prog] + args)
     joined = " ".join(args)
     creating = re.search(r"\b(pr|pulls?)\s+(create|new|open)\b", joined) or \
         re.search(r"\b(pr|pulls?)\s+(merge|approve|close)\b", joined)

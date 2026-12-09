@@ -88,7 +88,7 @@ Host:
 | CPU | 4 per parallel container (`BUILD_JOBS`, default 4) |
 | RAM | `BUILD_MEMORY` (default 8 GB) plus about 1.5 GB for the agent, per container that is building. `BUILD_SLOTS` (default 2) caps concurrent builds across all containers on the host, so you can run more agents than build slots. With 58 GB, 3 concurrent builds at 8 GB is the safe peak |
 | CPU | `BUILD_SLOTS` × `BUILD_JOBS` should stay at or below the core count. 3 slots at 4 jobs fits 16 cores |
-| disk | 3.4 GB image + up to `BUILD_DISK_MB` (default 20 GB) + a few GB of package cache and checkouts per running container. Build roots are removed when a run ends |
+| disk | 3.4 GB image + up to `BUILD_DISK_MB` (default 20 GB) + a few GB of package cache and checkouts per running container. A green build root is removed after each build; failed roots are kept for debugging and removed when the run ends |
 | tools | python3, curl, ssh-keygen (setup checks) |
 | network | api.opensuse.org, src.opensuse.org, registry.opensuse.org, github.com (opencode release), the model endpoints, Bugzilla, and the internal hosts in `enabler.conf` (`IBS_API`, `IBS_GITEA`, `INTERNAL_CA_REPO`), which usually need the company network or VPN |
 
@@ -105,6 +105,18 @@ Accounts and credentials (paths in `enabler.conf`; all files are read by
 | Bugzilla API key | bugwarden MCP, read only |
 | opencode.json with the worker and reviewer providers (API keys) | models |
 | Google ADC file for Vertex AI | only for `google-vertex/...` models |
+| a working host AWS profile (`AWS_HOST_PROFILE`, e.g. `bedrock login` SSO + role) | only for `amazon-bedrock/...` models; `host/aws-refresh.sh` must run, see below |
+
+Bedrock models: the containers get only the role's temporary credentials,
+never the SSO token. `host/aws-refresh.sh` exports them every 5 min into
+`AWS_CREDS_DIR/creds.json` (mounted read-only; the container profile reads
+it with `credential_process`). Start it before deploying; the launchers
+refuse to start while it is not running or its credentials are stale.
+When the SSO session ends, `aws-refresh.log` says so: run `bedrock login`.
+
+```bash
+setsid nohup host/aws-refresh.sh >/dev/null 2>&1 &
+```
 
 Typical runs on the first packages:
 - A Factory change plus 4 SLE codestreams took 1.1 h and 8 agent calls.
@@ -324,13 +336,14 @@ changes. Their providers must be in `OPENCODE_CONFIG`; rerun
 | SUBMIT_FACTORY | 1 | create real Factory SRs / PRs |
 | SUBMIT_SLE | 0 | 0 = dry run: IBS branch builds, plan file instead of MR/PR |
 | PHASES | factory,sle | phases to run |
-| LOCAL_BUILD_LIMIT | 8 | local builds per phase |
+| LOCAL_BUILD_LIMIT | 12 | local builds per phase |
 | REVIEW_ROUNDS | 4 | review rounds per phase |
 | OBS_ROUNDS | 4 | OBS/IBS build fix rounds per phase |
 | WALL_HOURS | 24 | total time per package |
 | BUILD_MEMORY / BUILD_JOBS | 8192 / 4 | build VM size |
 | BUILD_SLOTS | 2 | host-wide concurrent build cap, shared through `/results/.build-slots` |
 | BUILD_DISK_MB | 20000 | build VM disk; the worker can rerun one build with more |
+| KEEP_BUILD_ROOT | 0 | keep a successful build root for debugging; failed roots are always kept |
 | SHADOW_REVIEWERS | empty | extra reviewer models for comparison (see above) |
 | SHADOW_MAX_STEPS / REVIEWER_MAX_STEPS | 120 / 200 | tool steps before a final answer is forced |
 | MODEL_LIMITS | empty | `provider/model=context:output` for models without limits in the opencode config |

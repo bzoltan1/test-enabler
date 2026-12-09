@@ -19,6 +19,8 @@ RUN zypper -n in --no-recommends \
       obs-service-cargo_vendor obs-service-verify_file \
       qemu-x86 qemu-kvm qemu-tools e2fsprogs cpio rpm-build rpmlint \
       git-core openssh-clients tea python3 python3-PyYAML python3-requests \
+      gcc gcc-c++ make cmake meson ninja autoconf automake libtool pkg-config \
+      bison flex gdb strace \
       jq curl wget ripgrep findutils diffutils patch quilt xz zstd bzip2 \
       gzip tar unzip less vim-small which procps util-linux shadow \
       sudo bsdtar file gawk sed grep hostname timezone glibc-locale-base \

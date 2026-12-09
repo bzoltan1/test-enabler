@@ -43,6 +43,9 @@ DROP = {
 
 # (file, regex, replacement, required)
 RULES = [
+    # Keep the harness-visible name stable; upstream lowercased it.
+    ("opensuse-packaging/SKILL.md", r"^name: (?:openSUSE|opensuse)-packaging$",
+     "name: openSUSE-packaging", True),
     ("opensuse-packaging/SKILL.md", r"^- `leap-sync\.sh`[^\n]*\n", "", True),
     # A personal home project policy of the skill's author.
     ("opensuse-packaging/SKILL.md", r"(?s)^## Home project policy\n.*?(?=^## )", "", False),
@@ -103,9 +106,12 @@ def main():
     src, origin = external_source()
     stage = tempfile.mkdtemp()
     for s in EXTERNAL:
-        if not os.path.isdir(os.path.join(src, s)):
-            sys.exit(f"skill {s} not found in {src} (set SKILLS_SRC or SKILLS_GIT in enabler.conf)")
-        shutil.copytree(os.path.join(src, s), os.path.join(stage, s),
+        candidates = [os.path.join(src, s), os.path.join(src, "skills", s)]
+        path = next((p for p in candidates if os.path.isdir(p)), None)
+        if path is None:
+            sys.exit(f"skill {s} not found in {src} or {src}/skills "
+                     "(set SKILLS_SRC or SKILLS_GIT in enabler.conf)")
+        shutil.copytree(path, os.path.join(stage, s),
                         ignore=shutil.ignore_patterns(".git", "__pycache__", "*.pyc"))
     for s in SHIPPED:
         shutil.copytree(os.path.join(HERE, "skills-src", s), os.path.join(stage, s))
@@ -140,6 +146,9 @@ def main():
         for i, line in enumerate(open(p, errors="replace"), 1):
             for rx, what in forbidden:
                 if re.search(rx, line):
+                    # Provenance data intentionally records 40-hex commit ids.
+                    if what == "40-hex token-shaped string" and rel.endswith("wiki-provenance.tsv"):
+                        continue
                     problems.append(f"{rel}:{i}: {what}: {line.strip()[:120]}")
     if problems:
         sys.exit("sanitized skills still contain:\n" + "\n".join(problems))

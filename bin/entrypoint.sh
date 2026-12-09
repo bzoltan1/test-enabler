@@ -30,6 +30,15 @@ install -m 600 "$S/te_vertex_adc" ~/.config/gcloud/application_default_credentia
 install -m 600 "$S/te_ibs_gitea_token" ~/.config/enabler/ibs_gitea.token
 install -m 600 "$S/te_bugzilla_key" ~/.config/enabler/bugzilla.key
 
+# Bedrock: the host refresher keeps the role credentials current in a
+# read-only mount; credential_process rereads them whenever they expire.
+if [ -r /run/aws-bedrock/creds.json ]; then
+  mkdir -p ~/.aws
+  printf '[profile bedrock]\nregion = %s\ncredential_process = cat /run/aws-bedrock/creds.json\n' \
+    "${AWS_REGION:-eu-central-1}" > ~/.aws/config
+  chmod 600 ~/.aws/config
+fi
+
 cat > ~/.ssh/config <<EOF
 Host $IBS_GITEA
     User gitea

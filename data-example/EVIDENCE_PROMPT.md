@@ -360,7 +360,7 @@ For each build, record in `evidence.json` the build number from
 (`affected` or `fixed`), the srcmd5 and the versions of the key
 BuildRequires read from the log. Do not rename the logs.
 
-Budget: `LOCAL_BUILD_LIMIT` (default 8) builds per run, shared with the
+Budget: `LOCAL_BUILD_LIMIT` (default 12) builds per run, shared with the
 reviewer. Use at most the limit minus 2. The last 2 are the reviewer's.
 
 ### 6. Match the symptom

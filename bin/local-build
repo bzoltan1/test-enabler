@@ -6,16 +6,22 @@ set -uo pipefail
 [ $# -ge 2 ] || { echo "usage: local-build <repo> <arch> [osc build args]" >&2; exit 2; }
 repo=$1; arch=$2; shift 2
 dir=${ENABLER_PHASE_DIR:-/work/phase}
-limit=${LOCAL_BUILD_LIMIT:-8}
+limit=${LOCAL_BUILD_LIMIT:-12}
 mkdir -p "$dir/logs"
 cnt_file=$dir/local_build_count
+# The counter is read-modify-write and builds can run in parallel.
+exec {cnt_lock}>"$dir/.local_build_count.lock"
+flock "$cnt_lock"
 n=$(( $(cat "$cnt_file" 2>/dev/null || echo 0) + 1 ))
 if [ "$n" -gt "$limit" ]; then
+  flock -u "$cnt_lock"
   echo "LOCAL BUILD LIMIT REACHED ($limit builds in this phase)."
   echo "Stop here: write the report with outcome 'impossible' or 'blocked',"
   echo "the evidence from the saved logs in $dir/logs, and what you tried."
   exit 98
 fi
+echo "$n" > "$cnt_file"
+flock -u "$cnt_lock"
 # A host-wide semaphore caps concurrent KVM builds across all containers.
 # BUILD_SLOTS slots, each a flock file under /results, released on exit.
 slots=${BUILD_SLOTS:-2}
@@ -30,39 +36,89 @@ if [ "$slots" -gt 0 ]; then
       exec {fd}>"/results/.build-slots/$i.lock"
       if flock -n "$fd"; then
         slot_fd=$fd
-        echo "build slot $i/$slots acquired"
+        echo "build slot $i/$slots acquired" >&2
         break
       fi
       exec {fd}>&-
     done
     if [ -z "$slot_fd" ]; then
-      echo "waiting for a build slot (all $slots busy)"
+      echo "waiting for a build slot (all $slots busy)" >&2
       sleep "${BUILD_SLOT_POLL:-30}"
     fi
   done
 fi
-echo "$n" > "$cnt_file"
 ts=$(date -u +%Y%m%dT%H%M%S)
-log="$dir/logs/${repo//\//_}-${arch}-${ts}.log"
+project=$(cat .osc/_project 2>/dev/null || basename "$PWD")
+pkg=$(cat .osc/_package 2>/dev/null || basename "$PWD")
+# A long project name (home:...:branches:OBS_Maintained:...) makes the
+# qemu monitor socket path exceed the 108 byte UNIX limit. Cap the tag
+# and add a short hash; include the extra build args so an
+# --alternative-project build gets its own root and log.
+raw="${project//\//_}-${pkg//\//_}-${repo//\//_}-${arch}"
+if [ -n "${*:-}" ]; then
+  raw="$raw-$(printf '%s\n' "$@" | sha256sum | cut -c1-6)"
+fi
+if [ "${#raw}" -gt 56 ]; then
+  raw="${raw:0:48}-$(printf %s "$raw" | sha256sum | cut -c1-7)"
+fi
+tag=$raw
+log="$dir/logs/${tag}-${ts}.log"
 echo "local-build attempt $n/$limit: osc build $repo $arch (log: $log)"
-# Each build root holds a VM disk of BUILD_DISK_MB; keep only this one.
-for d in /work/buildroot/*/; do
-  [ -d "$d" ] && [ "$(basename "$d")" != "${repo//\//_}-$arch" ] && rm -rf --one-file-system "$d"
-done
+# Each build root holds a VM disk of BUILD_DISK_MB. Remove stale roots from
+# interrupted runs; a green root is removed below, a failed one is kept for
+# debugfs. The orchestrator removes any remaining roots at the end of the run.
+mkdir -p /work/buildroot
+find /work/buildroot -mindepth 1 -maxdepth 1 -type d -mtime +1 ! -name "$tag" \
+  -exec rm -rf --one-file-system {} + 2>/dev/null || true
+free=$(df -Pm /work 2>/dev/null | awk 'NR==2 {print $4}')
+if [ -n "${free:-}" ] && [ "$free" -lt 20000 ]; then
+  find /work/buildroot -mindepth 1 -maxdepth 1 -type d -mtime +0 ! -name "$tag" \
+    -exec rm -rf --one-file-system {} + 2>/dev/null || true
+fi
 start=$(date +%s)
 # osc build does not take the API from .osc/_apiurl for every lookup; pass it.
 api_args=()
 [ -r .osc/_apiurl ] && api_args=(-A "$(cat .osc/_apiurl)")
+# --clean keeps stale build roots out, but it also removes the failed %check
+# artifacts. Map --noclean to osc's buildtool option and do not forward the
+# literal option, which osc build does not accept.
+clean_args=(--clean)
+build_args=()
+for a in "$@"; do
+  case "$a" in
+    --noclean) clean_args=(--buildtool-opt=--noclean) ;;
+    *) build_args+=("$a") ;;
+  esac
+done
+root="/work/buildroot/$tag"
+mkdir -p "$root"
 timeout "${LOCAL_BUILD_TIMEOUT:-14400}" osc "${api_args[@]}" build "$repo" "$arch" --vm-type=kvm \
-  --trust-all-projects \
+  --trust-all-projects --root "$root" \
   --vm-memory="${BUILD_MEMORY:-8192}" --jobs="${BUILD_JOBS:-4}" \
-  --vm-disk-size="${BUILD_DISK_MB:-20000}" --clean "$@" > "$log" 2>&1
+  --vm-disk-size="${BUILD_DISK_MB:-20000}" "${clean_args[@]}" "${build_args[@]}" > "$log" 2>&1
 rc=$?
 end=$(date +%s)
 echo "exit code: $rc, wall time: $(( (end-start)/60 )) min"
-if [ "$rc" -ne 0 ] && ! grep -q 'booting kvm' "$log"; then
-  echo "$((n - 1))" > "$cnt_file"
-  echo "The build VM never started (osc or setup error); this attempt is not counted."
+# A failed VM boot, a broken repository, an unresolvable dependency or a
+# download error is not a build attempt: no RPM section ever ran. Keep the
+# counter honest so a real fix round still has its budget.
+disk_full=0
+grep -qiE 'No space left on device|disk full|ran out of disk space' "$log" && disk_full=1
+if [ "$rc" -ne 0 ] && { ! grep -qE 'Executing\(%prep\)|Executing\(%build\)' "$log" || [ "$disk_full" -eq 1 ]; }; then
+  flock "$cnt_lock"
+  echo "$(( $(cat "$cnt_file" 2>/dev/null || echo 1) - 1 ))" > "$cnt_file"
+  flock -u "$cnt_lock"
+  reason=no-rpm-section; [ "$disk_full" -eq 1 ] && reason=disk-full
+  echo "attempt=$n counted=no reason=$reason" > "$log.status"
+  if [ "$disk_full" -eq 1 ]; then
+    echo "The build VM or /work ran out of disk space; this attempt is not counted."
+    df -h /work 2>/dev/null | tail -n 2
+    echo "Retry with BUILD_DISK_MB=40000 only if /work itself has space."
+  else
+    echo "No RPM section ran (VM, repository, dependency or download failure); this attempt is not counted."
+  fi
+else
+  echo "attempt=$n counted=yes" > "$log.status"
 fi
 echo "----- last 60 log lines -----"
 tail -n 60 "$log"
@@ -73,10 +129,23 @@ else
   echo "%check section executed: NO (no 'Executing(%check)' in the log)"
 fi
 echo "----- possible test summary lines (verify in the log) -----"
-grep -E -i '(tests? passed|tests? failed|[0-9]+ (passed|failed|skipped)|^# (TOTAL|PASS|FAIL|SKIP|XFAIL|ERROR):|Ran [0-9]+ tests?|Tests run:|^(ok|FAIL)[[:space:]]+[a-z0-9./_-]+|^=+ .*(passed|failed).* =+$|100% tests passed|tests? out of)' "$log" | tail -n 40
-if grep -qiE 'No space left on device|disk full' "$log"; then
-  echo "The build VM disk is full. Rerun with a bigger disk:"
-  echo "  BUILD_DISK_MB=40000 local-build $repo $arch   (counts as an attempt)"
+grep -E -i '(tests? passed|tests? failed|[0-9]+ (passed|failed|skipped)|[0-9]+ / [0-9]+ tests? failed|^# (TOTAL|PASS|FAIL|SKIP|XFAIL|ERROR):|^Ok:|^Fail:|^Skipped:|^Passed:|^Failed:|Ran [0-9]+ tests?|Tests run:|^(ok|not ok|FAIL)[[:space:]]+[a-z0-9./_-]+|^=+ .*(passed|failed).* =+$|^ *[0-9]+% tests passed|^ *[0-9]+/[0-9]+ Test +|^Total Test time|tests? out of|^TEST:.*\[(OK|FAILED|SKIPPED)\]|^\[  (PASSED|FAILED|SKIPPED)|^Result:[[:space:]]*(PASS|FAIL)|Files=.*Tests=)' "$log" \
+  | grep -v -E 'autom4te|m4 failed|job control' | tail -n 60
+if [ "$rc" -ne 0 ] && grep -q 'Executing(%check)' "$log"; then
+  echo "If %check failed, its logs are inside the VM image. Recover them with:"
+  echo "  debugfs -R 'rdump /home/abuild/rpmbuild/BUILD/<tree> /work/$pkg/scratch' $root/img"
+  echo "Or add to %check: make check || { rc=\$?; cat tests/test-suite.log; exit \$rc; }"
+fi
+# A green build needs no VM disk; a failed one may still be needed for
+# debugfs. Keep failures, drop successes unless KEEP_BUILD_ROOT=1.
+if [ "$rc" -eq 0 ] && [ "${KEEP_BUILD_ROOT:-0}" != 1 ]; then
+  if rm -rf --one-file-system "$root"; then
+    echo "build root removed: $root"
+  else
+    echo "build root removal failed: $root"
+  fi
+else
+  echo "build root kept for diagnostics: $root"
 fi
 echo "full log: $log"
 exit $rc

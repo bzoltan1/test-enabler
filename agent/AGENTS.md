@@ -54,14 +54,32 @@ prompt). Lessons from earlier packages are in
 - Local builds go through `local-build` only (it wraps
   `osc build --vm-type=kvm`, saves the log, counts attempts and
   prints whether `%check` ran). Do not call `osc build` directly.
+  It forces `--clean`; pass `--noclean` when you need the failed
+  `%check` artifacts. A successful build root is removed after the build;
+  a failed one is kept for debugfs. The
+  attempt limit is a loop guard (default 12): for a justified rebuild
+  after the limit raise `LOCAL_BUILD_LIMIT` and report the real count,
+  never reset `local_build_count`. Run builds in the background and
+  poll the saved log; do not wrap `local-build` in `timeout` and do not
+  poll with `pgrep -f` (it matches its own shell).
+- Shadow review files (`*shadow-*`) are intentionally inaccessible;
+  do not try to read them. Use your own reports, the primary
+  `review-*.json`/`claim-review-*.json` files and the saved logs.
 - Never accept, decline, merge or approve requests or PRs.
 - Never mask test failures (`|| :`, `|| true`, non-fatal `%check`).
+- A target that already runs a gating `%check` is `already_enabled`:
+  no local build, branch or diff. A masked/non-fatal run, or a
+  `-testresults` flavor that runs in `%build`, is `blocked`.
+- spec-cleaner: compare the base spec with the changed spec; require no
+  new findings, not an empty diff. Do not apply unrelated legacy cleanups.
 - Do not claim a test count you did not read in a build log.
 - When the task is impossible, or needs a decision a human must take,
   say so in the report with evidence and stop. That is a valid
   result. Do not loop.
 - Keep `.changes`, commit and request messages short and plain, in the
-  style section of the master prompt. No em dashes, no AI wording.
+  style section of the master prompt. `.changes` lines are 67 columns;
+  commit and request message lines are 72. `osc vc -m` adds its own
+  bullet, so do not start the text with `- `.
 
 ## Tools in PATH
 
@@ -74,10 +92,26 @@ prompt). Lessons from earlier packages are in
   fork when `git-obs repo fork` fails (raw curl writes are blocked).
 - git-obs puts the subcommand options after the repo:
   `git-obs -G @IBS_TEA_LOGIN@ repo clone pool/<pkg> --directory D`.
+  The Gitea clone URL is `gitea@src.opensuse.org:...`, not `git@`.
 - osc commands that do not run inside a checkout need `-A ibs` for
-  IBS (for example `osc -A ibs service runall source_validator`); osc
-  defaults to OBS.
-- `spec-cleaner` is installed. Missing tools: `sudo zypper in <pkg>`
-  (only zypper runs as root).
+  IBS (for example `osc -A ibs service run source_validator` and
+  `osc -A ibs repos`); osc defaults to OBS. Use `osc service run`,
+  never `osc service runall` (runall fires buildtime services).
+  For a scmsync git tree run `/usr/lib/obs/service/source_validator
+  --outdir DIR`; create `.osc/_osclib_version` with `1.0` if it says
+  the osclib version is unsupported.
+- Missing tools: only `sudo zypper in <pkg>` works; bare `sudo` needs a
+  password. If zypper cannot install, `osc getbinaries` plus
+  `rpm2cpio | cpio -idm`, then point CPPFLAGS/LDFLAGS at the prefix.
+  `curl -o FILE` can fail with error 23 under /work or /results even
+  when the filesystem has space; use `curl URL > FILE` or download to
+  /tmp and copy.
+- `spec-cleaner` is installed; delete its `-o` output before each run.
+  `rpmspec -P` can fail in the container on missing macros (`%meson`,
+  `%sysusers_requires`); do not use it as the only check.
+- `osc rdelete` may delete only one package in `home:@OBS_USER@:branches:<project>`
+  (`osc rdelete PROJECT PACKAGE`). Never delete the branch project and never
+  use `-r`: the project is shared, and deleting it revokes every pending
+  request from it. Use the default `osc branch`/`osc mbranch` output.
 - Skills: `opensuse-packaging`, `upstream-tests-packaging` (load them
   with the skill tool).

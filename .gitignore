@@ -6,3 +6,4 @@ agent/lessons/*.md
 __pycache__/
 *.pyc
 prices.local.json
+.secscan-cache/

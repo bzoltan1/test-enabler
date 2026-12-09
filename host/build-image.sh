@@ -14,8 +14,15 @@ done
 [ -e skills/MANIFEST.sha256 ] || "$here/host/build-skills.sh"
 (cd skills && sha256sum --quiet -c MANIFEST.sha256) || {
   echo "skills/ does not match skills/MANIFEST.sha256; rerun host/build-skills.sh" >&2; exit 1; }
+old=$(podman image inspect -f '{{.Id}}' localhost/test-enabler:latest 2>/dev/null || true)
 podman build ${NOCACHE:+--no-cache} \
   --build-arg INTERNAL_CA_REPO="${INTERNAL_CA_REPO:-}" \
   --build-arg INTERNAL_CA_PACKAGE="${INTERNAL_CA_PACKAGE:-}" \
   -t localhost/test-enabler:latest .
 echo "built localhost/test-enabler:latest with lessons: $(ls agent/lessons | tr '\n' ' ')"
+# Each rebuild leaves the previous 3.4 GB image untagged; remove it unless
+# a container still uses it (podman refuses then). Other images are not ours.
+if [ -n "$old" ] && [ "$old" != "$(podman image inspect -f '{{.Id}}' localhost/test-enabler:latest)" ]; then
+  podman rmi "$old" >/dev/null 2>&1 && echo "removed previous image ${old:0:12}" ||
+    echo "previous image ${old:0:12} kept (still used by a container)"
+fi
