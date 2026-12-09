@@ -58,7 +58,7 @@ CURATOR_MODEL=${CURATOR_MODEL:-$REVIEWER_MODEL}
 export AUDIT_MODEL
 ENV_ARGS+=(-e CURATOR_MODEL="$CURATOR_MODEL"
            -e REPLY_POST="${REPLY_POST:-0}" -e MAX_AUTO_LESSONS="${MAX_AUTO_LESSONS:-60}"
-           -e TOKEN_LIMIT="${TOKEN_LIMIT:-100000000}")
+           -e TOKEN_LIMIT="${TOKEN_LIMIT:-0}")
 # Bedrock credentials do not work reliably inside the containers; the
 # container roles must use another provider (ALLOW_BEDROCK_IN_CONTAINER=1
 # overrides).
