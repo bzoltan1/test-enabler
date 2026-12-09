@@ -4,6 +4,10 @@
   host/requests.py                 every request/PR from results/*/*/report.json
   host/requests.py gvfs dovecot    only these packages
   host/requests.py --open          hide landed and closed ones
+  host/requests.py --action        only a person asked something we have not
+                                   answered (a comment after our last one, changes
+                                   requested, a decline); build failures excluded
+  host/requests.py --maintainer    --action, and the asker maintains the target
   host/requests.py --landed        only accepted and merged ones
 The list also includes the request and PR links found in progress.md, so
 manual and hand-made work shows up too.
@@ -98,7 +102,53 @@ def build_summary(api, prj, pkg):
     return {"counts": c, "bad": bad}
 
 
-def obs_request(url):
+MAINTS = {}
+
+
+def maintainers(kind, target, url):
+    """Who maintains the target of a request or PR (cached, best effort)."""
+    key = (kind, target or url)
+    if key in MAINTS:
+        return MAINTS[key]
+    out = set()
+    if kind == "request" and target and "/" in target:
+        prj, pkg = target.split("/", 1)
+        api = E.get("IBS_API") if prj.startswith("SUSE:") else "https://api.opensuse.org"
+        if api:
+            r = subprocess.run(["osc", "-A", api, "meta", "pkg", prj, pkg],
+                               capture_output=True, text=True, timeout=120)
+            if r.returncode == 0:
+                out |= set(re.findall(r'<person userid="([^"]+)" role="maintainer"', r.stdout))
+                out |= set(re.findall(r'<bugowner[^>]*userid="([^"]+)"', r.stdout))
+    elif kind == "pr":
+        host, org, repo, n = re.search(
+            r"https?://([^/]+)/([^/]+)/([^/]+)/pulls/(\d+)", url).groups()
+        try:
+            out |= {c["login"] for c in gitea(host, f"/repos/{org}/{repo}/collaborators")}
+        except Exception:
+            pass
+        try:
+            pr = gitea(host, f"/repos/{org}/{repo}/pulls/{n}")
+            out |= {u["login"] for u in pr.get("requested_reviewers") or []}
+        except Exception:
+            pass
+    MAINTS[key] = out
+    return out
+
+
+def asked_by(r):
+    """The people who asked something we have not answered, from the lookup."""
+    asks = []
+    for c in r.get("asked_comments") or []:
+        asks.append({"who": c.get("who"), "when": c.get("when"),
+                     "kind": "comment", "text": c.get("text")})
+    for v in r.get("asked_reviews") or []:
+        asks.append({"who": v.get("who") or v.get("by"), "when": v.get("when"),
+                     "kind": "review", "text": v.get("comment")})
+    return asks
+
+
+def obs_request(url, with_builds=True):
     host, rid = re.search(r"https?://([^/]+)/request/show/(\d+)", url).groups()
     api = "https://api.opensuse.org" if host == "build.opensuse.org" else E.get("IBS_API")
     if not api:
@@ -127,7 +177,7 @@ def obs_request(url):
     act = x.find("action")
     src = act.find("source") if act is not None else None
     builds = build_summary(api, src.get("project"), src.get("package")) \
-        if src is not None and src.get("project") else {}
+        if with_builds and src is not None and src.get("project") else {}
     tgt = act.find("target") if act is not None else None
     if builds.get("bad") and tgt is not None and tgt.get("project"):
         # Failures the target package has too, or repos it does not build,
@@ -163,15 +213,24 @@ def obs_request(url):
     else:
         open_rev = [r["by"] for r in reviews if r["state"] == "new"]
         verdict, why = "WAITING", ("waiting for " + ", ".join(open_rev)) if open_rev else state
+    asked_reviews = [r for r in declined
+                     if not BOTS.search(r.get("who") or r.get("by") or "")]
+    askers = {c["who"] for c in human_after} | {r["who"] or r["by"] for r in asked_reviews}
+    m = maintainers("request", (f"{act.find('target').get('project')}/"
+                                f"{act.find('target').get('package') or ''}"
+                                if act is not None and act.find("target") is not None else ""),
+                    url) if askers else set()
     return {"url": url, "kind": "request", "id": rid, "chain": chain, "state": state,
             "created": created, "reviews": reviews, "comments": comments, "builds": builds,
+            "asked_comments": human_after, "asked_reviews": asked_reviews,
+            "asked_maintainer": bool(askers & m), "maintainers": sorted(m),
             "source": f"{src.get('project')}/{src.get('package')}" if src is not None else "",
             "target": (f"{act.find('target').get('project')}/{act.find('target').get('package') or ''}"
                        if act is not None and act.find("target") is not None else ""),
             "verdict": verdict, "why": why}
 
 
-def gitea_pr(url):
+def gitea_pr(url, with_checks=True):
     host, org, repo, n = re.search(r"https?://([^/]+)/([^/]+)/([^/]+)/pulls/(\d+)", url).groups()
     base = f"/repos/{org}/{repo}"
     pr = gitea(host, f"{base}/pulls/{n}")
@@ -182,12 +241,13 @@ def gitea_pr(url):
                  "text": (c.get("body") or "").strip()[:MAXTEXT]}
                 for c in gitea(host, f"{base}/issues/{n}/comments")]
     status = {}
-    try:
-        st = gitea(host, f"{base}/commits/{pr['head']['sha']}/status")
-        status = {"state": st.get("state"),
-                  "checks": [f"{s['context']}:{s['status']}" for s in (st.get("statuses") or [])]}
-    except Exception:
-        pass
+    if with_checks:
+        try:
+            st = gitea(host, f"{base}/commits/{pr['head']['sha']}/status")
+            status = {"state": st.get("state"),
+                      "checks": [f"{s['context']}:{s['status']}" for s in (st.get("statuses") or [])]}
+        except Exception:
+            pass
     wip = pr.get("draft") or str(pr.get("title", "")).upper().startswith(("WIP", "[WIP]"))
     # Latest review state per reviewer counts.
     latest = {}
@@ -215,7 +275,12 @@ def gitea_pr(url):
                                          f"approved by {', '.join(r['by'] for r in latest.values() if r['state'] == 'APPROVED')}"
                                          if any(r["state"] == "APPROVED" for r in latest.values())
                                          else "no review yet")
+    asked_reviews = [r for r in changes if not BOTS.search(r["by"] or "")]
+    askers = {c["who"] for c in human_after} | {r["by"] for r in asked_reviews}
+    m = maintainers("pr", f"{org}/{repo}", url) if askers else set()
     return {"url": url, "kind": "pr", "state": "merged" if pr.get("merged") else pr.get("state"),
+            "asked_comments": human_after, "asked_reviews": asked_reviews,
+            "asked_maintainer": bool(askers & m), "maintainers": sorted(m),
             "title": pr.get("title"), "created": pr.get("created_at"), "wip": wip,
             "reviews": reviews, "comments": comments, "status": status,
             "requested": [u["login"] for u in pr.get("requested_reviewers") or []],
@@ -234,7 +299,7 @@ def ledger_urls():
             cells = [c.strip() for c in line.strip().strip("|").split("|")]
             pkg = cells[0] if cells else "?"
             for u in re.findall(r"https?://\S+?(?:request/show|pulls)/\d+", line):
-                out.append((pkg, "-", u.rstrip(".,;)")))
+                out.append((pkg, "-", u.split()[0].rstrip(".,;)")))
     return out
 
 
@@ -249,7 +314,7 @@ def collect(pkgs):
         except Exception:
             continue
         for u in urls:
-            items.append((pkg, phase, str(u)))
+            items.append((pkg, phase, str(u).split()[0]))
     return items
 
 
@@ -260,21 +325,33 @@ def main():
     seen = set()
     items = collect(want) + [(p, ph, u) for p, ph, u in ledger_urls()
                              if not want or p in want]
-    for pkg, phase, url in items:
-        if url in seen:
-            continue
-        seen.add(url)
+    # --action / --maintainer only need the thread: skip build results and
+    # run the lookups in parallel (hundreds of requests otherwise).
+    fast = "--action" in sys.argv or "--maintainer" in sys.argv
+
+    def lookup(item):
+        pkg, phase, url = item
         try:
             if "/request/show/" in url:
-                r = obs_request(url)
+                r = obs_request(url, with_builds=not fast)
             elif "/pulls/" in url:
-                r = gitea_pr(url)
+                r = gitea_pr(url, with_checks=not fast)
             else:
                 r = {"url": url, "verdict": "UNKNOWN", "why": "not a request or PR URL"}
         except Exception as e:
             r = {"url": url, "verdict": "UNKNOWN", "why": f"lookup failed: {str(e)[:150]}"}
         r.update(package=pkg, phase=phase)
-        out.append(r)
+        return r
+
+    uniq = []
+    for pkg, phase, url in items:
+        if url in seen:
+            continue
+        seen.add(url)
+        uniq.append((pkg, phase, url))
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=int(E.get("REQUESTS_JOBS", "10"))) as pool:
+        out = list(pool.map(lookup, uniq))
     # Dry-run phases: nothing was submitted, a plan waits for a person.
     for plan in sorted(glob.glob(f"{RES}/*/*/submit_plan.md")):
         pkg, phase = plan.split("/")[-3], plan.split("/")[-2]
@@ -298,6 +375,12 @@ def main():
         out = [r for r in out if r["verdict"] == "LANDED"]
     if "--open" in sys.argv:
         out = [r for r in out if r["verdict"] not in ("LANDED", "CLOSED")]
+    if "--action" in sys.argv:
+        # a person asked something (comment, changes requested, decline);
+        # a failing build or an untouched request is not an ask
+        out = [r for r in out if r.get("asked_comments") or r.get("asked_reviews")]
+    if "--maintainer" in sys.argv:
+        out = [r for r in out if r.get("asked_maintainer")]
     if "--json" in sys.argv:
         json.dump(out, sys.stdout, indent=1)
         return
@@ -308,7 +391,9 @@ def main():
     for r in out:
         revs = ", ".join(f"{x['by']}:{x['state']}" for x in r.get("reviews", [])) or "-"
         chain = f" (supersedes {', '.join(r['chain'][:-1])})" if len(r.get("chain", [])) > 1 else ""
-        print(f"{r['verdict']:8} {r['package']:14} {r['phase']:7} {r['url']}{chain}")
+        label = ("MAINTAINER" if r.get("asked_maintainer") else "ACTION"
+                 if r.get("asked_comments") or r.get("asked_reviews") else r["verdict"])
+        print(f"{label:10} {r['package']:14} {r['phase']:7} {r['url']}{chain}")
         print(f"{'':8} state {r.get('state', '?')}; reviews: {revs}")
         if r.get("builds", {}).get("counts"):
             pre = r["builds"].get("pre_existing")
@@ -324,7 +409,7 @@ def main():
             if x.get("comment") and x.get("by") != ME:
                 print(f"{'':8} review {x['by']} {x['state']}: {x['comment'][:150]!r}")
         print()
-        md.append(f"| {r['verdict']} | {r['package']} | {r['phase']} | {r['url']}{chain} | "
+        md.append(f"| {label} | {r['package']} | {r['phase']} | {r['url']}{chain} | "
                   f"{r.get('state', '?')} | {revs} | {r['why'].replace('|', '/')} |")
     from collections import Counter
     c = Counter(r["verdict"] for r in out)

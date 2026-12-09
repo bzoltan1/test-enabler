@@ -545,11 +545,21 @@ host/costs.py --csv
 ## Requests and PRs: human review status
 
 ```bash
-host/requests.sh             # every request/PR the agents created; also results/REQUESTS.md
-host/requests.sh --open      # hide landed and closed ones
-host/requests.sh --landed    # only accepted and merged ones
+host/requests.sh                     # every request/PR the agents created; also results/REQUESTS.md
+host/requests.sh --open              # hide landed and closed ones
+host/requests.sh --action            # only asks we have not answered: a comment
+                                     # after our last one, changes requested, a decline
+host/requests.sh --action --maintainer   # the same, only when a package maintainer asked
+host/requests.sh --landed            # only accepted and merged ones
 host/requests.sh gvfs --json
 ```
+
+`--action` and `--maintainer` skip the build-result queries and look the
+threads up in parallel. A request whose only trouble is a failing build is
+not an ask; it shows under `--open` with `ACTION` but not under
+`--action`. In the listing, an ask from a package maintainer (OBS
+bugowner/maintainer, Gitea collaborator or requested reviewer) is labelled
+`MAINTAINER`, any other person's `ACTION`.
 
 - For OBS/IBS requests it shows the state, every review (user, group or
   project, state, comment), people's comments, the supersede chain
