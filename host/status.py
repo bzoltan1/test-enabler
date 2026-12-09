@@ -90,25 +90,39 @@ def rows_for(now, cs):
             return f"{secs // 3600:02d}:{secs % 3600 // 60:02d}"
 
         started = parse_ts(s.get("started"))
-        day = (done or started).astimezone().strftime("%Y-%m-%d") if (done or started) else "-"
-        line = (f"{pkg:18} {label(s.get('outcome', 'running'), s.get('reason', '')):15} "
-                f"{day} - {dur(started, done or now)} "
-                f"{phase('factory')} | {phase('sle')} | calls={s.get('agent_calls')}")
-        rows.append((0 if done else 1, done or now, pkg, line))
+        rows.append({"running": 0 if done else 1, "sort": done or now, "pkg": pkg,
+                     "outcome": label(s.get("outcome", "running"), s.get("reason", "")),
+                     "day": (done or started).astimezone().strftime("%Y-%m-%d")
+                            if (done or started) else "-",
+                     "dur": dur(started, done or now),
+                     "factory": phase("factory"), "sle": phase("sle"),
+                     "calls": s.get("agent_calls")})
     return rows
 
 
 def main():
     now = datetime.now(timezone.utc)
     rows = rows_for(now, containers())
-    rows.sort(key=lambda r: (r[0], r[1], r[2]))
+    if not rows:
+        return
+    rows.sort(key=lambda r: (r["running"], r["sort"], r["pkg"]))
+    pw = max(len(r["pkg"]) for r in rows)
+    ow = max(len(r["outcome"]) for r in rows)
+    print(f'{"package":<{pw}}  {"outcome":<{ow}}  {"done":<10}  {"age":<5}  '
+          "factory phase | sle phase  calls")
+    print(f'{"-" * pw}  {"-" * ow}  {"-" * 10}  {"-" * 5}  {"-" * 13}   {"-" * 9}  {"-" * 5}')
     running = False
-    for is_running, _, _, line in rows:
-        if is_running and not running:
+    for r in rows:
+        if r["running"] and not running:
             print()
+            print("running")
             running = True
-        print(line)
+        print(f'{r["pkg"]:<{pw}}  {r["outcome"]:<{ow}}  {r["day"]:<10}  {r["dur"]:<5}  '
+              f'{r["factory"]} | {r["sle"]}  calls={r["calls"]}')
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except BrokenPipeError:      # `host/status.sh | head`
+        pass
