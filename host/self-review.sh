@@ -26,8 +26,10 @@ R=$UNIT_RESULTS/_self-review/selfreview/$ts
 snap=$R/snapshot
 mkdir -p "$snap/repo" "$snap/stats"
 # Tracked and new files only: no enabler.conf, results, skills or caches.
-(cd "$here" && git ls-files -z --cached --others --exclude-standard | tar --null -T - -cf -) |
-  tar -xf - -C "$snap/repo"
+# Tracked files deleted in the working tree are skipped.
+(cd "$here" && git ls-files -z --cached --others --exclude-standard |
+  while IFS= read -r -d '' f; do [ -f "$f" ] && printf '%s\0' "$f"; done |
+  tar --null -T - -cf -) | tar -xf - -C "$snap/repo"
 for m in ${modes//,/ }; do
   case $m in unit) d=$UNIT_DATA res=$UNIT_RESULTS list=sle15_fix_order.csv ;;
              functional) d=$FUNCTIONAL_DATA res=$FUNCTIONAL_RESULTS list=tests_fix_order.csv ;;
