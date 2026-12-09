@@ -24,7 +24,9 @@ import re
 import sys
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-RES = os.path.join(HERE, "results")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import enabler_mode  # noqa: E402  (strips --mode from sys.argv)
+RES = enabler_mode.RES
 REVIEWED = os.path.join(RES, ".learnings-reviewed")
 sys.path.insert(0, os.path.join(HERE, "bin"))
 import costlib  # noqa: E402

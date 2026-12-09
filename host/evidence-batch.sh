@@ -5,6 +5,8 @@
 # <concurrency> containers up, lowers the cap when memory is tight, retries
 # incomplete runs twice, and stops at the time budget.
 set -uo pipefail
+# The evidence job belongs to the unit test enabler.
+ENABLER_ONLY_MODE=unit
 source "$(dirname "$0")/common.sh"
 conc=${1:-8}
 hours=${2:-10}

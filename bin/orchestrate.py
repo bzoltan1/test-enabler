@@ -28,6 +28,7 @@ import time
 import traceback
 
 sys.path.insert(0, "/opt/enabler/bin")
+sys.path.insert(1, os.path.dirname(os.path.abspath(__file__)))
 
 E = os.environ
 WORKER = "worker"
@@ -35,12 +36,28 @@ REVIEWER = "reviewer"
 GATES = E.get("ENABLER_GATES", "/work/.gates")
 # Rendered by the entrypoint (deployment placeholders filled in).
 AGENT_DIR = E.get("ENABLER_AGENT_DIR", "/opt/enabler/agent")
-PROMPT = f"{AGENT_DIR}/prompts/ENABLE_TESTS_PROMPT.md"
+# unit: enable the upstream unit tests in %check (the original job).
+# functional: ship the upstream functional tests as a <name>-tests
+# subpackage and prove they run installed (runtime gate).
+MODE = E.get("ENABLER_MODE", "unit")
+if MODE not in ("unit", "functional"):
+    sys.exit(f"ENABLER_MODE must be unit or functional, not {MODE!r}")
+FUNCTIONAL = MODE == "functional"
+PROMPT = f"{AGENT_DIR}/prompts/" + ("ENABLE_INSTALLED_TESTS_PROMPT.md" if FUNCTIONAL
+                                    else "ENABLE_TESTS_PROMPT.md")
 LESSONS = f"{AGENT_DIR}/lessons"
 IBS_API = E.get("IBS_API", "")
 IBS_GITEA = E.get("IBS_GITEA", "")
-FIX_ORDER = "/data/sle15_fix_order.csv"
+FIX_ORDER = "/data/tests_fix_order.csv" if FUNCTIONAL else "/data/sle15_fix_order.csv"
 OBS_USER = E["OBS_USER"]
+# Each mode branches into its own projects and git branches, so the two
+# never edit, supersede or revoke each other's work (the guard enforces it).
+FT_PROJECT_PREFIX = f"home:{OBS_USER}:branches:installed-tests:"
+FT_GIT_BRANCH = "installed-tests"
+# The other mode's results for this package, mounted read only by run.sh.
+OTHER_MODE_DIR = E.get("ENABLER_OTHER_MODE_DIR", "/other-mode")
+OTHER_MODE = "unit" if FUNCTIONAL else "functional"
+RUNTIME_GATE_ROUNDS = int(E.get("RUNTIME_GATE_ROUNDS", 2))
 
 LIMITS = {
     "local_builds": int(E.get("LOCAL_BUILD_LIMIT", 12)),
@@ -97,7 +114,647 @@ def ts():
     return now().strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-class Run:
+class FunctionalMode:
+    """The texts and checks of the functional-test mode (ENABLER_MODE=functional).
+
+    Run inherits these. The unit-mode methods call into them only when
+    FUNCTIONAL is set, so unit runs keep their exact prompts and checks.
+    """
+
+    # ------------------------------------------------------------ messages
+    def f_gate_txt(self, phase):
+        return {
+            "factory": ("Factory submission is enabled. The gate opens only in the "
+                        "finalize step (for a git workflow PR: in the publish step, "
+                        "as a WIP PR).") if SUBMIT["factory"] else
+                       "Factory submission is in DRY RUN mode: never create requests or PRs.",
+            "sle": ("SLE submission is enabled. The gate opens only in the finalize step.")
+                   if SUBMIT["sle"] else
+                   ("SLE submission is in DRY RUN mode: you may branch, commit and build "
+                    f"in {FT_PROJECT_PREFIX}* projects on IBS and push the "
+                    f"{FT_GIT_BRANCH} branch of your {IBS_GITEA} fork, but never create a "
+                    "maintenance request or a PR. The finalize step asks you for a plan "
+                    "file instead."),
+        }[phase]
+
+    def f_other_mode_txt(self):
+        d = f"{OTHER_MODE_DIR}/{self.pkg}"
+        if not os.path.isdir(d):
+            return ""
+        return (f"The unit test enabler worked on this package before. Its results are in "
+                f"{d}/ (read only): read its report.json and change.diff per phase. Your "
+                "change goes on top of what it landed. Never edit, supersede or revoke its "
+                "branches, PRs or requests.\n")
+
+    def f_common_header(self, phase):
+        pd = self.phase_dir(phase)
+        row = self.csv_row()
+        return f"""You are the worker of the installed-tests enabler (functional test mode).
+Package: {self.pkg}
+Phase: {phase} ({'Phase A, Factory' if phase == 'factory' else 'Phase B, SLE'})
+Priority data for this package: {json.dumps(row) if row else 'not in tests_fix_order.csv'}
+
+Read first: {PROMPT} (master prompt), ~/.config/opencode/AGENTS.md
+(container rules) and every file in {LESSONS}/.
+
+Work directory: {self.wdir}   Phase directory: {pd}
+Local builds: `local-build <repo> <arch>` inside the checkout (limit
+{LIMITS['local_builds']} builds in this phase; logs land in {pd}/logs; it
+prints the directory of the built RPMs as "built RPMs:").
+Runtime runs: `runtime-test <repo> <arch> <rpm dir> -- <command...>` inside
+the checkout (limit {E.get('RUNTIME_TEST_LIMIT', 8)} runs in this phase; logs land in {pd}/logs).
+Your branches: OBS/IBS projects {FT_PROJECT_PREFIX}<source project>, and
+the git branch {FT_GIT_BRANCH} in your forks. Everything else under
+home:{OBS_USER} belongs to the unit test enabler or to a person: read only.
+{self.f_other_mode_txt()}{self.f_gate_txt(phase)}
+"""
+
+    def f_report_schema(self, phase):
+        pd = self.phase_dir(phase)
+        return f"""Write the report to {pd}/report.json (JSON, overwrite it every
+time). Fields:
+{{
+  "outcome": "ready" | "impossible" | "blocked" | "already_enabled" | "needs_upstream",
+  "reason": "evidence when not ready (what you found, files, logs, bugs)",
+  "workflow": "obs" | "git",
+  "pattern": "A | B | C | D | E | F, combined like E+D+F (master prompt, step 5)",
+  "tests_subpackage": "<name>-tests",
+  "invocation": "the one documented command, e.g. /usr/libexec/<name>-tests/run",
+  "runtime_requires": [{{"package": "name", "why": "command or file the tests use"}}],
+  "targets": [{{"kind": "obs_devel|git_devel|ibs_maintenance|slfo_git",
+               "name": "devel project/package, codestream or repo",
+               "checkout": "/work/... path",
+               "branch_project": "{FT_PROJECT_PREFIX}<source project> (osc)",
+               "branch_package": "package name in the branch project",
+               "git_fork": "fork URL", "git_branch": "{FT_GIT_BRANCH}"}}],
+  "test_history": "never shipped | <when> <who> shipped/dropped tests because <why> (<bug>); still valid: yes/no + evidence",
+  "local_builds": [{{"target": "repo/arch", "log": "{pd}/logs/...log",
+                    "rpms": "/work/rpms/... (the 'built RPMs:' line)"}}],
+  "tests_filelist": "{pd}/tests-filelist.txt (rpm -qlp of the -tests RPM)",
+  "payload_check": "{pd}/payload.diff (file lists of every other subpackage, devel binaries vs yours; empty, or only test files moved out)",
+  "runtime_runs": [{{"target": "repo/arch", "log": "{pd}/logs/runtime-...log",
+                    "command": "as run", "extra": ["xvfb-run"],
+                    "tests_passed": N, "tests_failed": N, "tests_skipped": N}}],
+  "runtime_gate": {{"checkout": "/work/... osc checkout of your branch",
+                   "repo": "openSUSE_Tumbleweed", "arch": "x86_64",
+                   "rpms": "/work/rpms/... of the final local build",
+                   "command": ["/usr/libexec/<name>-tests/run"],
+                   "install": [], "extra": [],
+                   "project": "only when checkout has no .osc/ (git workflow)",
+                   "api": "only with project"}},
+  "skips": [{{"test": "name", "reason": "cause"}}],
+  "needs_upstream_file": "{pd}/needs-upstream.md (outcome needs_upstream only)",
+  "diff_file": "{pd}/change.diff (full diff of all changed files vs the base)",
+  "changes_entry": "the exact .changes entry text",
+  "request_message": "the exact SR/MR/PR message",
+  "build_targets": [{{"api": "https://api.opensuse.org|{IBS_API}",
+                     "project": "project that builds the change",
+                     "package": "package name or null for all"}}],
+  "baseline_targets": [{{"api": "...", "project": "devel or update project",
+                        "package": "..."}}],
+  "no_build_reason": "only when no OBS/IBS project builds the change (git change without a PR in dry run)",
+  "pushback": [{{"concern": "what a maintainer may object to",
+                "evidence": "measurement or reference",
+                "answer": "how the change or the message answers it"}}],
+  "requests": ["request or PR URLs you created"],
+  "obs_test_counts": [{{"target": "repo/arch", "tests_passed": N,
+                       "log": "runtime-test log of the OBS-built binaries"}}],
+  "unrelated_failures": [{{"repo": "", "arch": "", "evidence": ""}}],
+  "notes": "anything a human must know"
+}}
+local_builds and runtime_runs list only runs you read yourself. The
+orchestrator checks that every local build log wrote the -tests RPM,
+that every runtime log is a runtime-test log whose command exited 0
+with pass > 0 and fail = 0, and that your counts match its SUMMARY
+line. After the review it runs runtime_gate itself and stops the
+change if that run is not green."""
+
+    def f_msg_implement(self, phase):
+        pd = self.phase_dir(phase)
+        if phase == "sle":
+            fr = self.read_json(f"{self.rdir}/factory/report.json")
+            extra = f"""
+The Factory phase is done. Its report:
+{json.dumps({k: fr.get(k) for k in ('outcome', 'reason', 'targets', 'requests', 'pattern', 'tests_subpackage', 'invocation', 'skips', 'test_history', 'runtime_runs')}, indent=1)}
+Factory diff: {self.rdir}/factory/change.diff
+Every SLE request must reference the Factory request: {', '.join(fr.get('requests') or []) or '(the -tests subpackage already exists in Factory, cite it)'}
+
+Scope of this phase: every supported SLE 15 codestream on IBS
+(`osc -A ibs maintained <pkg>`; the SLE package name can differ) and
+the SLFO / {IBS_GITEA} repo if one exists. `supported_codestreams.txt`
+is a hint, not the support list: validate each Update project with
+`osc ls <project> <pkg>` and follow its `_link` to the real source.
+Branch each source into {FT_PROJECT_PREFIX}<source project>.
+SLE ships older versions: adapt the change, do not copy the Factory
+spec; the test set, the runner and the Requires can differ. Build
+x86_64 and i586 for each codestream you target, and run runtime-test
+against the oldest and the newest codestream's repository.
+Check for a bsc/jsc or maintainer approval before the final build
+matrix. If none exists, report blocked with the prepared diff and a
+proposed bug payload; do not spend the full matrix first.
+"""
+        else:
+            extra = f"""
+Scope of this phase: Factory only (the devel project, OBS or
+src.opensuse.org git workflow). Do not touch IBS or {IBS_GITEA} yet,
+except read only (to check history and existing work).
+"""
+        return self.common_header(phase) + extra + f"""
+Do steps 2 to 10 of the master prompt for this phase, up to and
+including the local gate, the runtime gate (runtime-test with the
+documented command; counts from its log) and the draft request. The
+pushback analysis in step 9 is required.
+Branch into your own project:
+  osc branch <source project> <pkg> {FT_PROJECT_PREFIX}<source project>
+(git workflow: fork, then work on branch {FT_GIT_BRANCH}). After the
+local and runtime gates, commit and push to that branch so OBS/IBS
+builds the full matrix; that is allowed and expected. Do not open the
+submit request, maintenance request or PR: the orchestrator opens
+those gates.
+
+Write the full diff of your change to the phase directory
+(`osc diff` in the checkout, or `git diff` against the base).
+
+If this phase's target already ships an installable subpackage with
+the upstream functional tests and it runs, set outcome
+already_enabled: prove it with the published binary's file list and a
+runtime-test run of it; then no branch or diff. If the installed run
+needs an upstream source change, set needs_upstream and write
+{pd}/needs-upstream.md (template in the master prompt). If the suite
+is not a candidate (unit-only, cannot be relocated, most tests need
+root, network, containers or hardware), set impossible; if it needs a
+human decision, blocked. Always with evidence. Do not loop.
+
+{self.report_schema(phase)}
+
+When the report is written, end your turn with one line: REPORT WRITTEN.
+"""
+
+    def f_msg_review(self, phase, rnd, context, out):
+        pd = self.phase_dir(phase)
+        prev = ""
+        suffix = re.sub(r"^review-\d+|\.json$", "", os.path.basename(out))
+        for i in range(1, rnd):
+            if os.path.exists(f"{pd}/review-{i}{suffix}.json"):
+                prev += f"\nPrevious review {i}: {pd}/review-{i}{suffix}.json"
+        return f"""You are the reviewer of the installed-tests enabler (functional test
+mode): a senior openSUSE / SUSE packager. Be strict about correctness
+and honest evidence, and pragmatic about taste. You do not edit files
+and you never commit, push or submit.
+
+Package: {self.pkg}   Phase: {phase}   Review round: {rnd} of {LIMITS['review_rounds']}
+Context: {context}
+Read: the master prompt {PROMPT}, the lessons in {LESSONS}/, the
+worker report {pd}/report.json, the diff named in it, the local build
+logs and the runtime-test logs in {pd}/logs/ (read the logs yourself,
+do not trust the report). The checkout paths are in the report
+targets and the RPMs under /work/rpms/; you may run read only commands
+(osc cat, osc rdiff, rpm -qlp, rpm -qp --requires, rpm2cpio | cpio -t,
+readelf -d, rpmspec -P, grep, git log, obs-results, the bugzilla MCP
+tools).{prev}
+
+Check at least:
+1. The tests really ran installed. A runtime-test log (first line
+   RUNTIME-TEST v1) for the final RPMs, the command exited 0, its
+   SUMMARY line has pass > 0 and fail = 0, and the report counts match
+   it. The runner exits non-zero on a failure and on zero tests, and it
+   prints the failing test's own log.
+2. Nothing comes from the build tree. The -tests payload holds no
+   build paths (grep it for /home/abuild, rpmbuild/BUILD, abs_srcdir,
+   abs_builddir), no RUNPATH to build libraries (readelf -d), and the
+   tests call the installed binaries and libraries.
+3. The main payload is unchanged. payload_check shows no difference
+   except test files moved out of the main or -devel package. No test
+   binary lands in the main or -devel package.
+4. Packaging. %package tests is guarded to the main flavor
+   (multibuild, man, asan, debug builds); Requires the package under
+   test exactly (= %{{version}}-%{{release}}); requires every tool the
+   runner and the tests call (grep them for commands: the build VM's
+   base system can hide a missing Requires); never a -devel package;
+   noarch only when nothing arch-specific ships; layout
+   %{{_libexecdir}}/<name>-tests, or GNOME installed-tests with
+   gnome-desktop-testing; directory ownership; new Source files
+   tracked; path rewrites and expected binaries fail the build when
+   missing; the runner prints `SUMMARY: pass=N fail=N skip=N`.
+5. Every skip is graceful (exit 0), named, as narrow as possible and
+   commented with its cause. Display tests skip without a display and
+   run under xvfb-run where possible. The suite is not gutted (stop
+   rule: about half).
+6. The change is minimal: only the -tests change, no Group tag or
+   spec-cleaner churn, no unrelated edits, guards correct for shared
+   specs (suse_version > 1500 when Leap 15 / SLE 15 build from the
+   spec), no debug left.
+7. History: an earlier -tests package or installed-tests switch that
+   was dropped was found, and its reason checked.
+8. .changes entry and request message: short, plain, 67 and 72
+   columns, no em or en dashes, no AI wording, real UTC date, matches
+   the diff, says what ships, the invocation, the runtime deps and the
+   counts from the runtime log.
+9. Phase rules: Factory first; SLE adapted to the older version,
+   runtime-tested on the SLE repository, references the Factory
+   request.
+10. The final diff was built and run: the newest local build log and
+    the runtime log are newer than the last change to the spec, the
+    sources and the runner (ls -l --time-style=full-iso), and the
+    runtime log's rpm lines are that build's RPMs.
+11. Mode isolation: the branch project starts with
+    {FT_PROJECT_PREFIX}, the git branch is {FT_GIT_BRANCH}, and nothing of
+    the unit test enabler (other branch projects, its requests) changed.
+12. The pushback analysis. The report lists the concerns a maintainer
+    may have, each with evidence and an answer. Check the package's
+    past requests and pull request comments yourself and list concerns
+    the worker missed. The request message answers the top ones in one
+    or two short sentences.
+13. Anything that would make a maintainer decline the request.
+
+Verdicts: "approve" (only minor issues or nits left, they go into
+findings), "changes_requested" (blocker or major issues), or
+"reject_impossible" (the approach cannot work or would gut the suite;
+explain).
+
+Write {out} with a bash heredoc, as JSON:
+{{"verdict": "...", "summary": "2 to 4 sentences",
+  "findings": [{{"severity": "blocker|major|minor|nit", "where": "file:line or log",
+                 "problem": "...", "fix": "concrete fix"}}],
+  "verified_counts": [{{"target": "repo/arch", "tests_passed": N, "from_log": "runtime log path"}}],
+  "unrelated_failures_accepted": [{{"repo": "", "arch": ""}}]}}
+Only list unrelated_failures_accepted when the context asks you to
+judge build failures the worker called unrelated, and you agree with
+the evidence.
+Your final reply must also contain the same JSON object (if you run out
+of tool steps you can only reply in text). End with one line: REVIEW WRITTEN.
+"""
+
+    def f_msg_fix_review(self, phase, rnd):
+        pd = self.phase_dir(phase)
+        return f"""The reviewer requested changes (round {rnd}). Review: {pd}/review-{rnd}.json
+Address every blocker and major finding, and the minor ones that are
+cheap. If you disagree with a finding, explain why in the report
+notes with evidence (the reviewer reads it next round). After the
+changes, run the local gate and runtime-test again (counts from the
+runtime log), regenerate the diff, the file list and the payload
+check, point runtime_gate at the new RPMs, and rewrite
+{pd}/report.json. Still no new request. End with: REPORT WRITTEN."""
+
+    def f_msg_polish(self, phase, rnd):
+        pd = self.phase_dir(phase)
+        return f"""The reviewer approved (round {rnd}) with minor findings:
+{pd}/review-{rnd}.json
+Apply only the ones that touch the .changes entry or the request
+message. Do not edit the spec, the runner or any source, not even a
+comment: the runtime gate runs the RPMs you built, and they must match
+the sources. Note the other findings in the report notes. Update the
+diff file and {pd}/report.json. End with: REPORT WRITTEN."""
+
+    def f_claim_template(self, rep):
+        return f"""You are the reviewer of the installed-tests enabler (functional test
+mode). Package {self.pkg}, phase @@PHASE@@. The worker did not make a
+change and claims outcome "{rep.get('outcome')}" with this reason:
+
+@@REASON@@
+
+Full report: @@REPORT@@. Master prompt: {PROMPT}. Verify the claim
+independently with read only commands (osc cat / osc ls / osc ls -b /
+osc rdiff / osc getbinaries / rpm -qlp, the upstream tarball, git log,
+bugzilla MCP tools). Look for the mistakes a worker makes: the wrong
+package (a wrapper, a renamed SLE package); "already enabled" when the
+test files only sit in the main or -devel package (that is pattern B,
+not done); an installed-tests option name taken as proof that tests
+install, or as proof that none do; "unit tests only" when the tree
+also has functional tests; "needs upstream" where the harness already
+honours an environment variable or a runner can set the path; "not a
+candidate" where a display or hardware skip would leave most tests
+running.
+
+Write @@OUT@@ with a bash heredoc, JSON:
+{{"verdict": "confirm" | "dispute", "summary": "...",
+  "findings": [{{"severity": "blocker|major|minor", "where": "...",
+                "problem": "...", "fix": "what the worker must do"}}]}}
+Your final reply must also contain the same JSON object (if you run out
+of tool steps you can only reply in text). End with: REVIEW WRITTEN."""
+
+    def f_msg_finalize(self, phase, results_txt, coverage=""):
+        pd = self.phase_dir(phase)
+        submit = SUBMIT[phase]
+        fr = self.read_json(f"{self.rdir}/factory/report.json") if phase == "sle" else {}
+        sub = self.read_json(f"{pd}/report.json").get("tests_subpackage") or "<name>-tests"
+        if submit and phase == "factory":
+            act = """Create the request now:
+- OBS: `osc sr` from your branch project to the devel project, with
+  the request message from the report (update the counts to the
+  runtime run of the OBS binaries first). If one of YOUR earlier
+  installed-tests requests exists, supersede it (`osc sr -s`); never
+  supersede a request from another branch project.
+- git: remove the "WIP: " prefix from the PR title and put the
+  verification table (repo/arch built, runtime tests passed) into the
+  PR description."""
+        elif submit and phase == "sle":
+            act = f"""Create the requests now:
+- IBS: `osc -A ibs mr` (maintenancerequest) from your branch project,
+  message references the Factory request {', '.join(fr.get('requests') or [])}.
+- {IBS_GITEA}: remove the "WIP: " prefix and add the verification
+  table to the PR description, if in scope."""
+        else:
+            act = f"""DRY RUN: do not create any request or PR. Write
+{pd}/submit_plan.md with, for each request you would create: the
+exact command(s), the target, and the exact message (with the
+verified counts and the Factory reference). A human will run it."""
+        return f"""All builds are done. Current results:
+{results_txt}
+
+1. For every repository that succeeded, confirm that {sub} was built
+   there (`osc -A <api> ls -b <project> <package> <repo> <arch>`).
+   Fetch the OBS binaries of Tumbleweed x86_64 (sle phase: the oldest
+   and the newest codestream) with `osc getbinaries ... -d
+   /work/rpms/obs-<repo>-<arch>` and run runtime-test on them with the
+   documented command. Fill obs_test_counts from those runtime logs.
+2. {act}
+3. Put every request/PR URL into requests and rewrite
+   {pd}/report.json. End with: REPORT WRITTEN.
+
+Target coverage:
+{coverage or "  all targets the devel project builds are final"}
+If a target is out of scope or still pending, say so in one or two short
+sentences in the request message, with the reason. A maintainer should not
+discover a missing target on their own."""
+
+    # ------------------------------------------------------------ checks
+    def f_validate_report(self, phase, rep, need_ready_builds=True):
+        import runtimelib
+        problems = []
+        if "_error" in rep:
+            return [f"report.json missing or not valid JSON ({rep['_error']})"]
+        for t in rep.get("build_targets") or []:
+            prj, pkg = t.get("project"), t.get("package")
+            if prj and pkg and prj.endswith("/" + pkg):
+                problems.append(
+                    f"build_targets project {prj!r} ends with the package name; "
+                    f"use {prj[:-(len(pkg) + 1)]!r} as project and {pkg!r} as package")
+        oc = rep.get("outcome")
+        claims = ("impossible", "blocked", "already_enabled", "needs_upstream")
+        if oc not in ("ready",) + claims:
+            problems.append("outcome must be ready, impossible, blocked, already_enabled "
+                            "or needs_upstream")
+        if oc in claims and not rep.get("reason"):
+            problems.append("outcome needs a 'reason' with evidence")
+        if oc == "needs_upstream":
+            f = rep.get("needs_upstream_file")
+            if not f or not os.path.exists(f):
+                problems.append("needs_upstream needs 'needs_upstream_file': write "
+                                f"{self.phase_dir(phase)}/needs-upstream.md from the "
+                                "template in the master prompt")
+        if oc != "ready" or not need_ready_builds:
+            return problems
+        sub = rep.get("tests_subpackage") or ""
+        if not re.match(r"^[A-Za-z0-9_.+-]+-tests$", sub):
+            problems.append("'tests_subpackage' must name the new <name>-tests subpackage")
+        lbs = rep.get("local_builds") or []
+        if not lbs:
+            problems.append("'local_builds' is empty; a green local build that writes "
+                            "the -tests RPM is required")
+        for lb in lbs:
+            logp = lb.get("log", "")
+            if not os.path.exists(logp):
+                problems.append(f"local build log {logp!r} does not exist")
+                continue
+            txt = open(logp, errors="replace").read()
+            if not re.search(r"(finished \"build|RPMS/|Wrote: )", txt):
+                problems.append(f"{logp}: no built RPMs in the log, the build did not succeed")
+            elif sub and not re.search(rf"Wrote: \S*/{re.escape(sub)}-[^/\s]+\.rpm", txt):
+                problems.append(f"{logp}: the build did not write a {sub} RPM")
+        rrs = rep.get("runtime_runs") or []
+        if not rrs:
+            problems.append("'runtime_runs' is empty; run runtime-test with the "
+                            "documented command and read the counts from its log")
+        for rr in rrs:
+            logp = rr.get("log", "")
+            if not os.path.exists(logp):
+                problems.append(f"runtime log {logp!r} does not exist")
+                continue
+            res = runtimelib.parse(logp)
+            problems += [f"{logp}: {p}" for p in res["problems"]]
+            if res["pass"] is not None and rr.get("tests_passed") != res["pass"]:
+                problems.append(f"{logp}: tests_passed {rr.get('tests_passed')!r} does not "
+                                f"match the log ({res['summary_line'] or res['source']}: "
+                                f"pass={res['pass']})")
+        g = rep.get("runtime_gate") or {}
+        for k in ("checkout", "repo", "arch", "rpms", "command"):
+            if not g.get(k):
+                problems.append(f"'runtime_gate.{k}' is missing")
+        if g.get("command") and not (isinstance(g["command"], list)
+                                     and all(isinstance(x, str) for x in g["command"])):
+            problems.append("'runtime_gate.command' must be a JSON list of strings (argv)")
+        if g.get("rpms") and not os.path.isdir(g["rpms"]):
+            problems.append(f"runtime_gate.rpms {g['rpms']!r} is not a directory")
+        if g.get("checkout") and not g.get("project") and \
+                not os.path.isdir(os.path.join(g["checkout"], ".osc")):
+            problems.append("runtime_gate.checkout has no .osc/: give runtime_gate.project "
+                            "and runtime_gate.api (git workflow)")
+        for k in ("diff_file", "changes_entry", "request_message", "test_history", "targets",
+                  "pattern", "invocation", "payload_check", "tests_filelist"):
+            if not rep.get(k):
+                problems.append(f"'{k}' is missing")
+        if not rep.get("pushback"):
+            problems.append("'pushback' is missing. Read the package's past requests "
+                            "and their review comments and list the concerns a "
+                            "maintainer may have, with evidence and an answer.")
+        for k in ("diff_file", "payload_check", "tests_filelist"):
+            f = rep.get(k)
+            if f and not os.path.exists(f):
+                problems.append(f"{k} {f} does not exist")
+        for t in rep.get("targets") or []:
+            bp = (t or {}).get("branch_project") or ""
+            if bp.startswith(f"home:{OBS_USER}") and not bp.startswith(FT_PROJECT_PREFIX):
+                problems.append(f"branch project {bp} is not yours in this mode; branch into "
+                                f"{FT_PROJECT_PREFIX}<source project>")
+            gb = (t or {}).get("git_branch") or ""
+            if gb and not gb.startswith(FT_GIT_BRANCH):
+                problems.append(f"git branch {gb} is not yours in this mode; use {FT_GIT_BRANCH}")
+        return problems
+
+    def f_runtime_stale(self, g):
+        """Problems when the gate's RPMs are older than the checkout's sources.
+
+        .changes edits after the build are fine (text only); anything else
+        means the RPMs do not show the reviewed change.
+        """
+        co, rpms = g.get("checkout") or "", g.get("rpms") or ""
+        built = [os.path.getmtime(f) for f in glob.glob(f"{rpms}/*-tests-*.rpm")]
+        if not built:
+            return [f"no *-tests-*.rpm in {rpms}"]
+        newest, newest_f = 0, ""
+        for root, dirs, files in os.walk(co):
+            dirs[:] = [d for d in dirs if d not in (".osc", ".git")]
+            for f in files:
+                if f.endswith(".changes"):
+                    continue
+                m = os.path.getmtime(os.path.join(root, f))
+                if m > newest:
+                    newest, newest_f = m, os.path.join(root, f)
+        if newest > min(built):
+            return [f"{newest_f} changed after the RPMs in {rpms} were built; rebuild, "
+                    "run runtime-test again and point runtime_gate at the new RPMs"]
+        return []
+
+    def runtime_gate(self, phase):
+        """Run the report's runtime_gate with runtime-test, without the worker.
+
+        The worker's runtime logs are its own claim; this run is the
+        orchestrator's evidence that the reviewed RPMs install and run.
+        """
+        import runtimelib
+        ph = self.ph(phase)
+        pd = self.phase_dir(phase)
+        while True:
+            ph["runtime_round"] = ph.get("runtime_round", 0) + 1
+            rnd = ph["runtime_round"]
+            self.save()
+            if rnd > RUNTIME_GATE_ROUNDS:
+                raise Stop("limit_runtime_gate",
+                           f"the orchestrator's runtime gate failed {RUNTIME_GATE_ROUNDS} "
+                           f"times, see {pd}/logs/runtime-gate-*.log")
+            g = self.read_json(f"{pd}/report.json").get("runtime_gate") or {}
+            log = f"{pd}/logs/runtime-gate-{rnd}.log"
+            problems = self.f_runtime_stale(g) if g.get("rpms") else ["no runtime_gate in the report"]
+            out = ""
+            if not problems:
+                cmd = ["runtime-test", g["repo"], g["arch"], g["rpms"]]
+                for p in g.get("install") or []:
+                    cmd += ["--install", p]
+                for p in g.get("extra") or []:
+                    cmd += ["--extra", p]
+                if g.get("project"):
+                    cmd += ["--project", g["project"]] + (["--api", g["api"]] if g.get("api") else [])
+                cmd += ["--"] + list(g["command"])
+                env = dict(E, ENABLER_PHASE_DIR=pd, RUNTIME_TEST_NOCOUNT="1", RUNTIME_LOG=log,
+                           ENABLER_PACKAGE=self.pkg, ENABLER_PHASE=phase,
+                           ENABLER_GUARD_LOG=f"{self.rdir}/guard.log")
+                self.log(f"runtime gate {rnd}: {' '.join(cmd)}")
+                try:
+                    x = subprocess.run(cmd, cwd=g["checkout"], env=env, capture_output=True,
+                                       text=True,
+                                       timeout=int(E.get("LOCAL_BUILD_TIMEOUT", 14400)) + 600)
+                    out = (x.stdout[-3000:] + x.stderr[-1000:]).strip()
+                except Exception as e:
+                    out = f"{type(e).__name__}: {e}"
+                res = runtimelib.parse(log) if os.path.exists(log) else \
+                    {"ok": False, "problems": [f"runtime-test wrote no log: {out[-500:]}"]}
+                if res["ok"]:
+                    ph["runtime_gate"] = {"log": log, **{k: res.get(k) for k in
+                                          ("pass", "fail", "skip", "source", "summary_line")}}
+                    self.save()
+                    self.log(f"runtime gate {rnd}: green, {res['summary_line'] or res['source']}")
+                    return res
+                problems = res["problems"]
+            self.log(f"runtime gate {rnd} failed: {problems}")
+            self.worker(phase, f"runtimefix{rnd}", f"""The orchestrator ran your runtime_gate itself and it is not green:
+{chr(10).join('- ' + p for p in problems)}
+Log: {log}
+Output tail:
+{out or '(not run)'}
+
+Fix the cause (spec, runner, Requires, or runtime_gate when it does not
+name the final build), pass the local gate and runtime-test again,
+update the diff and {pd}/report.json. No new request. If it cannot
+work, set outcome impossible or blocked with the evidence.
+End with: REPORT WRITTEN.""")
+            rep = self.get_report(phase, f"runtimefix{rnd}", "Fix the runtime gate failure.")
+            if rep["outcome"] != "ready":
+                raise Stop(rep["outcome"], rep.get("reason", ""))
+            self.review_loop(phase, f"fix after the orchestrator's runtime gate {rnd} failed: "
+                                    f"{'; '.join(problems)[:600]} (log {log})")
+
+    # ------------------------------------------------------------ both modes
+    def request_state(self, url):
+        """State of a request or PR URL ('new', 'review', 'accepted', 'open',
+        'merged', 'closed', ...), or None when it cannot be read."""
+        import urllib.request
+        import xml.etree.ElementTree as ET
+        m = re.search(r"https?://([^/\s]+)/request/show/(\d+)", url)
+        if m:
+            api = "https://api.opensuse.org" if "opensuse.org" in m.group(1) else IBS_API
+            try:
+                x = subprocess.run(["osc", "-A", api, "api", f"/request/{m.group(2)}"],
+                                   capture_output=True, text=True, timeout=120)
+                st = ET.fromstring(x.stdout).find("state") if x.returncode == 0 else None
+                return st.get("name") if st is not None else None
+            except Exception:
+                return None
+        m = re.search(r"https?://([^/\s]+)/([^/\s]+)/([^/\s]+)/pulls/(\d+)", url)
+        if m:
+            host, owner, repo, num = m.groups()
+            req = urllib.request.Request(
+                f"https://{host}/api/v1/repos/{owner}/{repo}/pulls/{num}")
+            tok = os.path.expanduser("~/.config/enabler/ibs_gitea.token")
+            if host == IBS_GITEA and os.path.exists(tok):
+                req.add_header("Authorization", "token " + open(tok).read().strip())
+            try:
+                with urllib.request.urlopen(req, timeout=60) as f:
+                    pr = json.load(f)
+                return "merged" if pr.get("merged") else pr.get("state")
+            except Exception:
+                return None
+        return None
+
+    def cross_mode_check(self):
+        """Stop while the other mode has unfinished work on this package.
+
+        Both modes change the same spec. A second request while the first
+        is open would conflict with it, or undo it when accepted later.
+        run.sh mounts the other mode's results/<pkg> read only; without
+        it there is nothing to check.
+        """
+        d = f"{OTHER_MODE_DIR}/{self.pkg}"
+        if not os.path.isdir(d):
+            return
+        other = "unit test enabler" if FUNCTIONAL else "installed-tests enabler"
+        st = self.read_json(f"{d}/state.json")
+        if "_error" not in st and not st.get("finished"):
+            raise Stop("blocked", f"the {other} run for {self.pkg} has not finished; "
+                                  "one mode at a time per package")
+        waiting = []
+        for phase in ("factory", "sle"):
+            for url in self.read_json(f"{d}/{phase}/report.json").get("requests") or []:
+                state = self.request_state(str(url))
+                if state in (None, "new", "review", "open"):
+                    waiting.append(f"{url} ({'open' if state else 'state unknown'})")
+        if waiting:
+            raise Stop("blocked", f"waits for the {other} request(s) on this package to be "
+                                  f"accepted or closed: {', '.join(waiting)}. Both change the "
+                                  "same spec, so a second request now would conflict.")
+        self.log(f"cross-mode check: the {other} has no open request for {self.pkg}")
+
+    def f_record_cells(self, outcome, reason, fr, sr, reqs):
+        fph, sph = self.ph("factory"), self.ph("sle")
+
+        def counts(rep):
+            c = [x for x in (rep.get("obs_test_counts") or rep.get("runtime_runs") or [])
+                 if isinstance(x, dict)]
+            return ", ".join(f"{x.get('target')}: {x.get('tests_passed')}"
+                             + (f" ({x['tests_skipped']} skipped)" if x.get("tests_skipped") else "")
+                             for x in c[:6])
+        rep = fr if fr.get("tests_subpackage") else sr
+        return [
+            self.pkg, self.csv_row().get("priority_rank", "?"),
+            str(rep.get("pattern") or "-"), str(rep.get("tests_subpackage") or "-"),
+            str(rep.get("invocation") or "-"),
+            str(fr.get("test_history") or sr.get("test_history") or "-"),
+            reqs(fr), fph.get("outcome") or fph.get("status"),
+            ", ".join(str(t.get("name") or "") for t in (sr.get("targets") or [])
+                      if t.get("kind") == "ibs_maintenance") or "-",
+            reqs(sr) if SUBMIT["sle"] else
+            (f"dry run: {self.rdir}/sle/submit_plan.md" if sph.get("outcome") == "dry_run_ready" else "-"),
+            ", ".join(str(t.get("git_fork") or "") for t in (sr.get("targets") or [])
+                      if t.get("kind") == "slfo_git" and t.get("git_fork")) or "-",
+            f"TW: {counts(fr) or '-'} / SLE: {counts(sr) or '-'}",
+            "; ".join(f"{s.get('test')} ({s.get('reason')})" for s in
+                      (fr.get("skips") or [])[:8] if isinstance(s, dict)) or "-",
+            f"[functional-test-enabler {ts()}] outcome {outcome}: {reason[:400]} "
+            f"(cost ${self.costs()['usd']:.2f} priced; results: {self.rdir})",
+        ]
+
+
+class Run(FunctionalMode):
     def __init__(self, pkg):
         self.pkg = pkg
         self.rdir = f"/results/{pkg}"
@@ -278,6 +935,8 @@ class Run:
             shutil.copy(src, f"{self.phase_dir(phase)}/{name}")
 
     def validate_report(self, phase, rep, need_ready_builds=True):
+        if FUNCTIONAL:
+            return self.f_validate_report(phase, rep, need_ready_builds)
         problems = []
         if "_error" in rep:
             return [f"report.json missing or not valid JSON ({rep['_error']})"]
@@ -351,6 +1010,8 @@ class Run:
         return {}
 
     def common_header(self, phase):
+        if FUNCTIONAL:
+            return self.f_common_header(phase)
         pd = self.phase_dir(phase)
         row = self.csv_row()
         gate_txt = {
@@ -394,6 +1055,8 @@ Local builds: `local-build <repo> <arch>` inside the checkout (limit
                 "gating %check; a --help smoke loop or a non-fatal run is blocked.\n")
 
     def report_schema(self, phase):
+        if FUNCTIONAL:
+            return self.f_report_schema(phase)
         pd = self.phase_dir(phase)
         return f"""Write the report to {pd}/report.json (JSON, overwrite it every
 time). Fields:
@@ -435,6 +1098,8 @@ local_builds must list only builds you read yourself; the orchestrator
 checks that each log exists and contains Executing(%check)."""
 
     def msg_implement(self, phase):
+        if FUNCTIONAL:
+            return self.f_msg_implement(phase)
         extra = ""
         if phase == "sle":
             fr = self.read_json(f"{self.rdir}/factory/report.json")
@@ -626,6 +1291,8 @@ When the report is written, end your turn with one line: REPORT WRITTEN.
     def msg_review(self, phase, rnd, context, out=None):
         pd = self.phase_dir(phase)
         out = out or f"{pd}/review-{rnd}.json"
+        if FUNCTIONAL:
+            return self.f_msg_review(phase, rnd, context, out)
         prev = ""
         suffix = re.sub(r"^review-\d+|\.json$", "", os.path.basename(out))   # "" or ".shadow-x"
         for i in range(1, rnd):
@@ -693,6 +1360,8 @@ of tool steps you can only reply in text). End with one line: REVIEW WRITTEN.
 """
 
     def msg_fix_review(self, phase, rnd):
+        if FUNCTIONAL:
+            return self.f_msg_fix_review(phase, rnd)
         pd = self.phase_dir(phase)
         return f"""The reviewer requested changes (round {rnd}). Review: {pd}/review-{rnd}.json
 Address every blocker and major finding, and the minor ones that are
@@ -761,6 +1430,8 @@ report.
 End with: REPORT WRITTEN."""
 
     def msg_finalize(self, phase, results_txt, coverage=""):
+        if FUNCTIONAL:
+            return self.f_msg_finalize(phase, results_txt, coverage)
         pd = self.phase_dir(phase)
         submit = SUBMIT[phase]
         fr = self.read_json(f"{self.rdir}/factory/report.json") if phase == "sle" else {}
@@ -820,7 +1491,10 @@ discover a missing target on their own."""
             if verdict == "approve":
                 minor = [f for f in rv.get("findings") or []
                          if f.get("severity") in ("minor", "nit")]
-                if minor:
+                if minor and FUNCTIONAL:
+                    self.worker(phase, f"polish{rnd}", self.f_msg_polish(phase, rnd))
+                    self.get_report(phase, f"polish{rnd}", "Apply the text-only findings.")
+                elif minor:
                     self.worker(phase, f"polish{rnd}", f"""The reviewer approved (round {rnd}) with minor findings:
 {pd}/review-{rnd}.json
 Apply the ones that only touch text: the .changes entry, the request
@@ -879,6 +1553,9 @@ Write @@OUT@@ with a bash heredoc, JSON:
                 "problem": "...", "fix": "what the worker must do"}}]}}
 Your final reply must also contain the same JSON object (if you run out
 of tool steps you can only reply in text). End with: REVIEW WRITTEN."""
+            if FUNCTIONAL:
+                msg_t = self.f_claim_template(rep).replace("@@PHASE@@", phase).replace(
+                    "@@REPORT@@", f"{self.phase_dir(phase)}/report.json")
             reason = str(rep.get("reason"))
             rv = self.reviewed(phase, f"claim{rnd}", "claim", rnd,
                                lambda o: msg_t.replace("@@OUT@@", o).replace("@@REASON@@", reason),
@@ -1202,6 +1879,10 @@ of tool steps you can only reply in text). End with: REVIEW WRITTEN."""
             self.review_loop(phase, "initial review before anything is committed or pushed")
             self.mark(phase, "review")
 
+        if FUNCTIONAL and not self.done(phase, "runtime_gate"):
+            self.runtime_gate(phase)
+            self.mark(phase, "runtime_gate")
+
         if not self.done(phase, "publish"):
             if phase == "factory" and SUBMIT["factory"] and rep.get("workflow") == "git":
                 self.gate("submit_factory")
@@ -1255,6 +1936,10 @@ of tool steps you can only reply in text). End with: REVIEW WRITTEN."""
                 ph["pending_at_end"] = []
                 self.mark(phase, "builds_green")
                 break
+            if FUNCTIONAL:
+                # The fix changed the RPMs: the gate runs again before the push.
+                ph["runtime_round"] = 0
+                self.runtime_gate(phase)
             self.worker(phase, f"pushfix{rnd}", self.msg_push_fix(phase))
             self.close_all_gates()
 
@@ -1371,7 +2056,7 @@ caught a mistake. Each bullet: the lesson, then "Evidence:" with the
 concrete case.
 
 ## Prompt and tooling problems
-Where the master prompt, AGENTS.md, local-build, obs-results, the guard
+Where the master prompt, AGENTS.md, local-build, obs-results,{' runtime-test,' if FUNCTIONAL else ''} the guard
 or the orchestrator misled you, blocked you without reason, or was
 missing something. Each bullet: what happened and a concrete fix.
 
@@ -1463,6 +2148,8 @@ Keep it under 80 lines. End with: LEARNINGS WRITTEN."""
             f"[test-enabler {ts()}] outcome {outcome}: {reason[:400]} "
             f"(cost ${self.costs()['usd']:.2f} priced; results: {self.rdir})",
         ]
+        if FUNCTIONAL:
+            cells = self.f_record_cells(outcome, reason, fr, sr, reqs)
         row = "| " + " | ".join(str(c).replace("|", "/").replace("\n", " ") for c in cells) + " |\n"
         # Only per-package files here (no shared writes). host/sync-progress.py
         # merges the rows into progress.md under a lock.
@@ -1497,7 +2184,7 @@ def overall(run, phases):
 def exit_code(outcome):
     if outcome in ("ready_for_human_review", "dry_run_ready", "already_enabled"):
         return 0
-    if outcome in ("impossible", "blocked"):
+    if outcome in ("impossible", "blocked") or (FUNCTIONAL and outcome == "needs_upstream"):
         return 2
     if outcome.startswith("limit"):
         return 3
@@ -1511,9 +2198,10 @@ def main():
     a = ap.parse_args()
     phases = a.phases.split(",")
     run = Run(a.package)
-    run.log(f"start {a.package} phases={a.phases} limits={LIMITS} submit={SUBMIT}")
+    run.log(f"start {a.package} mode={MODE} phases={a.phases} limits={LIMITS} submit={SUBMIT}")
     outcome, reason = "error", ""
     try:
+        run.cross_mode_check()
         for phase in phases:
             if phase == "sle":
                 f = run.ph("factory")

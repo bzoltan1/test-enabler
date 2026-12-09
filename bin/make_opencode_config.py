@@ -15,6 +15,7 @@ with open(sys.argv[1]) as f:
 
 worker = os.environ.get("WORKER_MODEL", "helmcode/deepseek-v4-flash")
 reviewer = os.environ.get("REVIEWER_MODEL", "helmcode/deepseek-v4-flash")
+functional = os.environ.get("ENABLER_MODE", "unit") == "functional"
 
 PERMS = ["read", "edit", "glob", "grep", "list", "bash", "task", "skill", "lsp",
          "todoread", "todowrite", "webfetch", "websearch", "codesearch",
@@ -75,14 +76,16 @@ cfg = {
         "worker": {
             "mode": "primary",
             "model": worker,
-            "description": "Enables upstream unit tests in a package",
+            "description": ("Ships upstream functional tests as a -tests subpackage"
+                            if functional else "Enables upstream unit tests in a package"),
             "permission": allow_all(
                 bash=dict({"*": "allow"}, **{p: "deny" for p in raw_http_writes})),
         },
         "reviewer": {
             "mode": "primary",
             "model": reviewer,
-            "description": "Reviews a test enablement change, read only",
+            "description": ("Reviews a -tests subpackage change, read only" if functional
+                            else "Reviews a test enablement change, read only"),
             # Writes its verdict file with a bash heredoc; edit is denied.
             # doom_loop deny refuses an identical tool call repeated in a row
             # (a stuck model) instead of asking; nothing ever prompts.

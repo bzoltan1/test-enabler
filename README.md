@@ -5,6 +5,9 @@ in openSUSE Factory and SUSE Linux Enterprise packages, one package per
 container, from implementation to a submit request ready for human
 review.
 
+The same tools also ship upstream functional tests as installable
+`<name>-tests` subpackages (`--mode functional`, see "Modes" below).
+
 The container image, the scripts and an example data directory are in
 this repository. You bring your own credentials (as podman secrets), your
 package list, the openSUSE-packaging skill and access to the internal
@@ -140,6 +143,93 @@ host/build-skills.sh            # rebuild skills/ from the source (see below)
 Redeploy a package with `podman rm te-<pkg>` and then `host/run.sh <pkg>`.
 The run resumes from `results/<pkg>/state.json`. For a clean restart, also
 run `rm -rf results/<pkg>; podman volume rm te-work-<pkg>`.
+
+## Modes: unit tests or functional tests
+
+The same tools run two jobs. The unit mode (the default, everything
+above) enables the upstream unit tests in `%check`. The functional mode
+ships the upstream functional tests as an installable `<name>-tests`
+subpackage and proves that they run against the installed package.
+Every host script takes `--mode unit|functional` anywhere in its
+arguments (or `ENABLER_MODE` in the environment or `enabler.conf`);
+without it, it works exactly as before.
+
+```bash
+host/next-packages.sh --mode functional 3
+host/run.sh --mode functional tiff openexr
+host/status.sh --mode functional
+host/requests.sh --mode functional --open
+host/costs.py --mode functional
+host/review-report.py --mode functional
+host/collect-learnings.py --mode functional
+```
+
+Each mode keeps its own records, so the two never mix:
+
+| | unit | functional |
+|---|---|---|
+| data directory | `ENABLER_DATA` | `ENABLER_DATA_FUNCTIONAL` (must differ) |
+| package list | `sle15_fix_order.csv` | `tests_fix_order.csv` |
+| master prompt | `ENABLE_TESTS_PROMPT.md` | `ENABLE_INSTALLED_TESTS_PROMPT.md` |
+| container rules | `agent/AGENTS.md` | `agent/functional/AGENTS.md` |
+| lessons in the image | `agent/lessons/` | `agent/functional/lessons/` |
+| results | `results/` | `results-functional/` (or `ENABLER_RESULTS_FUNCTIONAL`) |
+| progress rows | `$ENABLER_DATA/progress.md`, `[test-enabler` | `$ENABLER_DATA_FUNCTIONAL/progress.md`, `[functional-test-enabler` |
+| container / volume | `te-<pkg>` / `te-work-<pkg>` | `tf-<pkg>` / `tf-work-<pkg>` |
+| OBS/IBS branch projects | `home:$OBS_USER:branches:<prj>` | `home:$OBS_USER:branches:installed-tests:<prj>` |
+| git branches in forks | any except `installed-tests*` | `installed-tests*` only |
+
+Both modes change the same spec, so they also must not overlap in time:
+- `run.sh` does not start a package while the other mode's container
+  for it runs (`ALLOW_CROSS_MODE=1` overrides).
+- `run.sh` mounts the other mode's `results/<pkg>/` read only at
+  `/other-mode/<pkg>`. Before any work, the orchestrator stops as
+  `blocked` while that run is unfinished or one of its requests or PRs
+  is still open (new, review, open, or the state cannot be read).
+- The guard enforces the branch project and git branch split above,
+  and refuses to supersede or revoke a request whose source project
+  belongs to the other mode.
+- Build slots (`BUILD_SLOTS`) stay host-wide: functional containers
+  mount the unit `results/.build-slots`.
+
+The functional mode differs from the unit mode in these steps:
+- `local-build` keeps the built RPMs (`/work/rpms/...`).
+- `runtime-test <repo> <arch> <rpm dir> -- <command>` is the runtime
+  gate. It builds a throwaway package whose only BuildRequires is the
+  `-tests` package (plus `--extra` packages such as `xvfb-run`), with
+  the local RPMs preferred, so the KVM build root holds the `-tests`
+  package, its Requires and the base system, and nothing of the build
+  tree. The command runs there as the unprivileged build user, without
+  network. `bin/runtimelib.py` reads the counts from the command's last
+  `SUMMARY: pass=N fail=N skip=N` line (or gnome-desktop-testing-runner's
+  SUMMARY, or TAP).
+- The report must name the `-tests` subpackage, the invocation, the
+  pattern, a payload check, a file list and the runtime runs. The
+  orchestrator checks that the build wrote the `-tests` RPM and that
+  every runtime log is green with counts that match the report.
+- After the review, and again before a reviewed build fix is pushed,
+  the orchestrator runs the report's `runtime_gate` itself
+  (`RUNTIME_GATE_ROUNDS`, default 2). The change is published only when
+  that run is green and its RPMs are newer than every source in the
+  checkout except `.changes`.
+- Outcome `needs_upstream`: the installed run needs an upstream source
+  change; the worker writes `needs-upstream.md` and stops (exit code 2,
+  like `blocked`).
+- The finalize step runs `runtime-test` on the OBS-built binaries.
+- The base system of the build root is larger than a minimal install,
+  so a missing Requires for a common tool can pass there. The prompt
+  makes the worker derive Requires from the commands the tests call,
+  and the reviewer checks it; openQA is the final word.
+
+Set `ENABLER_DATA_FUNCTIONAL` in `enabler.conf` (start from
+`data-example-functional/`), rerun `./setup.sh` and
+`host/build-image.sh`. One image serves both modes. The evidence job
+(below) belongs to the unit mode only.
+
+`tests/` checks the split without a container:
+`python3 -m unittest discover -s tests`. `tests/golden/unit-mode.json`
+holds every unit-mode prompt and validator result from before the
+modes; the test fails when any of them changes.
 
 ## Evidence: did the test prevent a customer bug?
 
@@ -353,6 +443,11 @@ changes. Their providers must be in `OPENCODE_CONFIG`; rerun
 | BUILD_CHURN_LIMIT | 3 | give up on a target that rebuilds this often with unchanged sources |
 | CPUS / MEMORY | unset | cgroup limits (need delegated cgroup controllers) |
 | STATUSES (next-packages.sh) | valid weak_reference | which list rows to pick |
+| ENABLER_MODE (or `--mode`) | unit | unit or functional, see "Modes" |
+| ALLOW_CROSS_MODE | 0 | start a package although the other mode's container for it runs |
+| RUNTIME_TEST_LIMIT | 8 | functional: runtime-test runs per phase |
+| RUNTIME_GATE_ROUNDS | 2 | functional: orchestrator runtime gate attempts per phase |
+| RUNTIME_DISK_MB | 10000 | functional: disk of the runtime-test VM |
 
 ## Progress tracking with many containers
 
@@ -441,10 +536,12 @@ The image carries two agent skills in `skills/`, which is generated by
   profile blocks.
 - `bin/orchestrate.py`: the state machine (limits, gates, polling, records).
 - `bin/local-build`, `bin/obs-results`, `bin/gitea-fork`, `bin/smoke-test`: tools inside the container.
+- `bin/runtime-test`, `bin/runtimelib.py`: the functional mode's runtime gate and its log parser.
 - `bin/costlib.py`, `prices.json`: token and cost accounting.
 - `bin/entrypoint.sh`, `bin/make_opencode_config.py`: container setup.
 - `guard/guard.py`: the submission gate.
 - `agent/AGENTS.md`: container rules that map the master prompt to the container.
+- `agent/functional/AGENTS.md`: the same for the functional mode.
 - `host/`: deployment, secrets, progress sync, skills build, learnings, costs, bundle export.
 - `skills-src/`: skills shipped with this repository.
 - `list-tools/`: validate a package list against OBS, IBS, Repology,
@@ -452,6 +549,9 @@ The image carries two agent skills in `skills/`, which is generated by
   from the environment; hand-checked findings in
   `$ENABLER_DATA/list_overrides.json` and `buildlog_overrides.json`).
 - `data-example/`: example data directory (prompt, lessons, list format).
+- `data-example-functional/`: the same for the functional mode, with its master prompt.
+- `host/enabler_mode.py`: `--mode` handling of the Python host tools.
+- `tests/`: mode split tests and the unit-mode golden snapshot.
 - `results/<pkg>/`:
   - `state.json`, `orchestrator.log`
   - `agent-logs/`: full transcripts and prompts

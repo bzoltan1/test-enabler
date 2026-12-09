@@ -5,6 +5,8 @@
 # no_distro_reference already_enabled". The evidence job also runs on
 # already_enabled packages, because there the question is historical: the
 # bug shipped while the tests were off or the test was skipped.
+# The evidence job belongs to the unit test enabler.
+ENABLER_ONLY_MODE=unit
 source "$(dirname "$0")/common.sh"
 python3 - "${1:-5}" "$data" "$here/results/evidence" "${STATUSES:-valid weak_reference no_distro_reference}" <<'PY'
 import csv, os, sys

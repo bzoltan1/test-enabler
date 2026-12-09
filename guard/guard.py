@@ -6,6 +6,10 @@ Installed as /opt/enabler/guard/{osc,git,git-obs,tea}. It blocks:
 - request creation until the orchestrator opened the gate for that
   target (after review approval; SLE only after the Factory request)
 - request accept/decline and other maintainer actions, always
+- work of the other mode: the functional-test mode (ENABLER_MODE=
+  functional) writes only home:$OBS_USER:branches:installed-tests:*
+  projects and installed-tests* git branches; the unit mode never
+  writes those. Neither may supersede or revoke the other's requests.
 Everything else is passed through to the real binary.
 """
 import os
@@ -20,6 +24,9 @@ IBS_HOST = os.environ.get("IBS_API", "").split("://")[-1].rstrip("/")
 IBS = tuple(x for x in (IBS_HOST, "ibs") if x)
 IBS_GITEA = os.environ.get("IBS_GITEA", "")
 IBS_TEA_LOGIN = os.environ.get("IBS_TEA_LOGIN", "")
+MODE = os.environ.get("ENABLER_MODE", "unit")
+FT_PREFIX = f"home:{USER}:branches:installed-tests:"
+FT_BRANCH = "installed-tests"
 
 
 def block(msg):
@@ -29,6 +36,50 @@ def block(msg):
         with open(log, "a") as f:
             f.write(" ".join(sys.argv) + f"  # {msg}\n")
     sys.exit(97)
+
+
+def own_mode_project(prj):
+    """May this mode write prj? Projects outside home:USER are judged elsewhere."""
+    if not prj or not prj.startswith(f"home:{USER}"):
+        return True
+    ft = prj.startswith(FT_PREFIX) or prj == FT_PREFIX[:-1]
+    return ft if MODE == "functional" else not ft
+
+
+def check_mode_project(prj, what):
+    if own_mode_project(prj):
+        return
+    if MODE == "functional":
+        block(f"{what} {prj}: the functional-test mode writes only {FT_PREFIX}* "
+              "(the rest of the home project belongs to the unit test enabler or a person)")
+    block(f"{what} {prj}: {FT_PREFIX}* belongs to the installed-tests enabler")
+
+
+def request_sources(api, rid):
+    """Source projects of request rid, or None when it cannot be read."""
+    import subprocess
+    import xml.etree.ElementTree as ET
+    try:
+        x = subprocess.run([REAL["osc"], "-A", api, "api", f"/request/{rid}"],
+                           capture_output=True, text=True, timeout=120)
+        if x.returncode != 0:
+            return None
+        return [s.get("project") or "" for s in ET.fromstring(x.stdout).iter("source")]
+    except Exception:
+        return None
+
+
+def check_mode_request(api, rid, what):
+    """Superseding or revoking is allowed only on this mode's own requests."""
+    if not re.match(r"^\d+$", rid or ""):
+        block(f"{what}: cannot tell which request ({rid!r})")
+    srcs = request_sources(api, rid)
+    if srcs is None:
+        block(f"{what} {rid}: cannot read the request to check whose it is; retry later")
+    for prj in srcs:
+        if not own_mode_project(prj):
+            block(f"{what} {rid}: it comes from {prj}, which belongs to the other "
+                  "enabler mode")
 
 
 def gate_open(name):
@@ -73,7 +124,8 @@ def osc(args):
                   "-p", "--project", "-P", "-s", "--state", "-t", "--type", "-d", "--data",
                   "-T", "--title", "-e", "-X", "--method", "-u", "--user", "-x", "-k", "-M",
                   "--multibuild-package", "--root", "--jobs", "--vm-type", "--vm-memory",
-                  "--vm-disk-size", "-f"}
+                  "--vm-disk-size", "-f", "--linkrev", "--add-repositories-block",
+                  "--add-repositories-rebuild"}
     words, skip = [], False
     for a in rest:
         if skip:
@@ -122,6 +174,8 @@ def osc(args):
                     block(f"{target} submission gate is closed (osc api {path})")
             elif not re.match(rf"^/(source|build|published)/home:{re.escape(USER)}(:|/|$)", path):
                 block(f"'osc api -X {method} {path}': writes only to home:{USER}*")
+            else:
+                check_mode_project(path.split("/")[2], f"'osc api -X {method}'")
     never = {"rdelete", "undelete", "release", "setdevelproject",
              "createincident", "lock", "unlock"}
     if cmd in never:
@@ -139,6 +193,7 @@ def osc(args):
         if not own_pkg:
             block(f"'osc {cmd}' may only delete one package in "
                   f"home:{USER}:branches:<project>, not a project")
+        check_mode_project(pos[0], "'osc rdelete'")
     if cmd in ("rq", "request", "review"):
         sub = pos[0] if pos else ""
         if sub in ("accept", "decline", "reopen", "approve", "setincident",
@@ -147,18 +202,44 @@ def osc(args):
         if sub in ("supersede",):
             if not gate_open(f"submit_{target}"):
                 block(f"{target} submission gate is closed")
+        if sub in ("supersede", "revoke"):
+            check_mode_request(api, pos[1] if len(pos) > 1 else "", f"'osc {cmd} {sub}'")
     if cmd in ("sr", "submitreq", "submitrequest", "submitpac", "creq",
                "createrequest", "mr", "maintenancerequest", "aggregatepac"):
         if not gate_open(f"submit_{target}"):
             block(f"{target} submission gate is closed. Do not submit; "
                   "write the planned command and message to the plan file "
                   "named in your instructions.")
+        if cmd in ("mr", "maintenancerequest"):
+            src = pos[0] if pos else find_up("_project")
+        else:
+            src = pos[0] if len(pos) >= 3 else find_up("_project")
+        check_mode_project(src or "", f"'osc {cmd}' from")
+        for i, a in enumerate(rest):
+            rid = None
+            if a in ("-s", "--supersede"):
+                rid = rest[i + 1] if i + 1 < len(rest) else ""
+            elif a.startswith("--supersede="):
+                rid = a.split("=", 1)[1]
+            if rid is not None:
+                check_mode_request(api, rid, f"'osc {cmd} --supersede'")
+    if cmd in ("branch", "br", "bco", "getpac", "mbranch", "maintainbranch"):
+        multi = cmd in ("mbranch", "maintainbranch")
+        tgt = (pos[1] if len(pos) >= 2 else "") if multi else (pos[2] if len(pos) >= 3 else "")
+        if cmd == "getpac" or not tgt:
+            if MODE == "functional":
+                block(f"'osc {cmd}' without a target project would use the unit test "
+                      f"enabler's default branch project; give {FT_PREFIX}<source project> "
+                      "as the target project")
+        else:
+            check_mode_project(tgt, f"'osc {cmd}' into")
     if cmd in ("ci", "commit", "checkin", "addremove", "ar", "rremove"):
         prj = find_up("_project")
         if cmd == "rremove":
             prj = pos[0] if pos else ""
         if prj and not prj.startswith(f"home:{USER}"):
             block(f"commit to {prj}: only home:{USER}* is writable")
+        check_mode_project(prj or "", f"'osc {cmd}' to")
     writes_meta = cmd == "meta" and any(
         a in ("-e", "--edit", "-F", "--file", "-c", "--create", "-R",
               "--remove-linking-repositories", "-s", "--set", "--add",
@@ -173,24 +254,66 @@ def osc(args):
             tgt = pos[0] if pos else (find_up("_project") or "")
         if not tgt.startswith(f"home:{USER}"):
             block(f"'osc {cmd}' targeting {tgt or '?'} is not allowed")
+        check_mode_project(tgt, f"'osc {cmd}' targeting")
     os.execv(REAL["osc"], ["osc"] + args)
 
 
+GIT_VALUE_OPTS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace",
+                  "--exec-path", "--config-env"}
+
+
 def git(args):
-    cmd = next((a for a in args if not a.startswith("-")), "")
+    # Global options come before the subcommand; "-C dir" and "-c k=v"
+    # take a value that is not the subcommand.
+    glob_opts, i = [], 0
+    while i < len(args) and args[i].startswith("-"):
+        glob_opts.append(args[i])
+        if args[i] in GIT_VALUE_OPTS and i + 1 < len(args):
+            glob_opts.append(args[i + 1])
+            i += 1
+        i += 1
+    cmd = args[i] if i < len(args) else ""
     if cmd == "push":
         import subprocess
-        pos = [a for a in args[args.index("push") + 1:] if not a.startswith("-")]
+        real = [REAL["git"]] + glob_opts
+        sub = args[i + 1:]
+        pos, skip = [], False
+        for a in sub:
+            if skip:
+                skip = False
+            elif a in ("-o", "--push-option", "--repo", "--receive-pack", "--exec"):
+                skip = True
+            elif not a.startswith("-"):
+                pos.append(a)
         remote = pos[0] if pos else "origin"
         url = remote
         if "://" not in remote and "@" not in remote:
-            r = subprocess.run([REAL["git"], "remote", "get-url", "--push", remote],
+            r = subprocess.run(real + ["remote", "get-url", "--push", remote],
                                capture_output=True, text=True)
             url = r.stdout.strip()
         hosts = "|".join(re.escape(h) for h in ("src.opensuse.org", IBS_GITEA) if h)
         m = re.search(rf"(?:{hosts})[:/]+([^/]+)/", url)
         if not m or m.group(1) != USER:
             block(f"push to {url or remote}: only {USER}/* forks are writable")
+        if any(a in ("--all", "--mirror", "--branches") for a in sub) and MODE == "functional":
+            block("push --all/--mirror: push only the installed-tests branch")
+        dests = []
+        for spec in pos[1:] or ["HEAD"]:
+            spec = spec.lstrip("+")
+            dst = spec.split(":", 1)[1] if ":" in spec else spec
+            if dst in ("", "HEAD"):
+                r = subprocess.run(real + ["rev-parse", "--abbrev-ref", "HEAD"],
+                                   capture_output=True, text=True)
+                dst = r.stdout.strip()
+            dests.append(dst.removeprefix("refs/heads/"))
+        for dst in dests:
+            ft = dst.startswith(FT_BRANCH)
+            if MODE == "functional" and not ft:
+                block(f"push to branch {dst!r}: the functional-test mode pushes only "
+                      f"{FT_BRANCH}* branches")
+            if MODE != "functional" and ft:
+                block(f"push to branch {dst!r}: {FT_BRANCH}* branches belong to the "
+                      "installed-tests enabler")
     os.execv(REAL["git"], ["git"] + args)
 
 

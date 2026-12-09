@@ -35,7 +35,9 @@ import urllib.request
 import xml.etree.ElementTree as ET
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-RES = os.path.join(HERE, "results")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import enabler_mode  # noqa: E402  (strips --mode from sys.argv)
+RES = enabler_mode.RES
 E = os.environ
 ME = E.get("OBS_USER", "")
 BOTS = re.compile(r"(bot|autogits|factory-auto|licensedigger|maintenance-robot|"

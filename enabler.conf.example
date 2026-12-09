@@ -14,6 +14,15 @@ GIT_EMAIL=you@example.com
 # files (LESSONS*.md, *_learnings.md) and progress.md. Start from
 # data-example/ in this repository.
 ENABLER_DATA=$HOME/test-enabler-data
+# Functional-test mode (host/... --mode functional): its own data
+# directory with tests_fix_order.csv, ENABLE_INSTALLED_TESTS_PROMPT.md,
+# its lessons and its own progress.md. Start from
+# data-example-functional/. Must differ from ENABLER_DATA. Leave empty to
+# use the unit mode only. Its results go to results-functional/ (or
+# ENABLER_RESULTS_FUNCTIONAL).
+ENABLER_DATA_FUNCTIONAL=
+# Default mode of every host script; --mode on the command line wins.
+ENABLER_MODE=unit
 
 # --- internal build service and Gitea ---------------------------------
 # API URL of the internal OBS instance (IBS) that builds the SLE

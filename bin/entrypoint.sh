@@ -70,10 +70,19 @@ render() {
       -e "s|@IBS_GITEA@|$IBS_GITEA|g" -e "s|@IBS_TEA_LOGIN@|$IBS_TEA_LOGIN|g" \
       -e "s|@OBS_TEA_LOGIN@|$OBS_TEA_LOGIN|g" "$1"
 }
+# The mode picks the rules, the master prompt and the lessons: the unit
+# test enabler's files are in /opt/enabler/agent, the functional-test
+# mode's in /opt/enabler/agent/functional. A run sees only its own set.
+export ENABLER_MODE=${ENABLER_MODE:-unit}
+case $ENABLER_MODE in
+  unit) src=/opt/enabler/agent; rules=$src/AGENTS.md ;;
+  functional) src=/opt/enabler/agent/functional; rules=$src/AGENTS.md ;;
+  *) echo "ENABLER_MODE must be unit or functional, not $ENABLER_MODE" >&2; exit 64 ;;
+esac
 A=~/.config/enabler/agent
 mkdir -p "$A/prompts" "$A/lessons"
-render /opt/enabler/agent/AGENTS.md > ~/.config/opencode/AGENTS.md
-for f in /opt/enabler/agent/prompts/*.md /opt/enabler/agent/lessons/*.md; do
+render "$rules" > ~/.config/opencode/AGENTS.md
+for f in "$src"/prompts/*.md "$src"/lessons/*.md; do
   [ -e "$f" ] && render "$f" > "$A/$(basename "$(dirname "$f")")/$(basename "$f")"
 done
 export ENABLER_AGENT_DIR=$A

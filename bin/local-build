@@ -92,10 +92,19 @@ for a in "$@"; do
 done
 root="/work/buildroot/$tag"
 mkdir -p "$root"
+# Functional-test mode needs the built RPMs after the build root is gone:
+# runtime-test installs them into a clean VM.
+keep_args=()
+rpms_out=""
+if [ "${ENABLER_MODE:-unit}" = functional ]; then
+  rpms_out=/work/rpms/$tag-$ts
+  mkdir -p "$rpms_out"
+  keep_args=(--keep-pkgs="$rpms_out")
+fi
 timeout "${LOCAL_BUILD_TIMEOUT:-14400}" osc "${api_args[@]}" build "$repo" "$arch" --vm-type=kvm \
   --trust-all-projects --root "$root" \
   --vm-memory="${BUILD_MEMORY:-8192}" --jobs="${BUILD_JOBS:-4}" \
-  --vm-disk-size="${BUILD_DISK_MB:-20000}" "${clean_args[@]}" "${build_args[@]}" > "$log" 2>&1
+  --vm-disk-size="${BUILD_DISK_MB:-20000}" "${clean_args[@]}" "${keep_args[@]}" "${build_args[@]}" > "$log" 2>&1
 rc=$?
 end=$(date +%s)
 echo "exit code: $rc, wall time: $(( (end-start)/60 )) min"
@@ -147,5 +156,6 @@ if [ "$rc" -eq 0 ] && [ "${KEEP_BUILD_ROOT:-0}" != 1 ]; then
 else
   echo "build root kept for diagnostics: $root"
 fi
+[ -n "$rpms_out" ] && echo "built RPMs: $rpms_out"
 echo "full log: $log"
 exit $rc

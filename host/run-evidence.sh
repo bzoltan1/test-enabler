@@ -5,6 +5,8 @@
 # caught a shipped bug. One container per package, results in
 # results/evidence/<pkg>/.
 set -euo pipefail
+# The evidence job belongs to the unit test enabler.
+ENABLER_ONLY_MODE=unit
 source "$(dirname "$0")/common.sh"
 require_aws_creds
 [ $# -ge 1 ] || { echo "usage: $0 <package>" >&2; exit 2; }

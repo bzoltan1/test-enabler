@@ -14,8 +14,15 @@ t "ssh $IBS_GITEA"      bash -c "ssh -T gitea@$IBS_GITEA 2>&1 | grep -q 'success
 t "git-obs $IBS_GITEA API" bash -c "git-obs -G $IBS_TEA_LOGIN api /user | grep -q '\"login\"'"
 t "guard blocks submit" bash -c '! osc sr A b C 2>/dev/null'
 t "kvm build (which, Tumbleweed)" bash -c '
-  mkdir -p /work/smoke && cd /work/smoke && osc -A https://api.opensuse.org co -o . openSUSE:Factory which >/dev/null &&
-  osc build standard x86_64 --vm-type=kvm --vm-disk-size=4000 --noservice which.spec >/work/smoke.log 2>&1'
+  mkdir -p /work/smoke /work/smoke-rpms && cd /work/smoke && osc -A https://api.opensuse.org co -o . openSUSE:Factory which >/dev/null &&
+  osc build standard x86_64 --vm-type=kvm --vm-disk-size=4000 --noservice -k /work/smoke-rpms which.spec >/work/smoke.log 2>&1'
+# The functional-test runtime gate: install a package from local RPMs into
+# a clean build VM and run a command there as the build user.
+t "runtime-test (which, Tumbleweed)" bash -c '
+  cd /work/smoke && ENABLER_PHASE_DIR=/work/smoke-phase RUNTIME_TEST_NOCOUNT=1 RUNTIME_DISK_MB=4000 \
+  runtime-test standard x86_64 /work/smoke-rpms --install which -- \
+    sh -c "which which && echo \"SUMMARY: pass=1 fail=0 skip=0\"" >/work/smoke-runtime.out 2>&1 &&
+  grep -q "RUNTIME-TEST RESULT ok=yes" /work/smoke-runtime.out'
 t "worker model"   bash -c 'opencode run --auto --agent worker "Reply with the single word PONG" </dev/null | grep -q PONG'
 t "reviewer model" bash -c 'opencode run --auto --agent reviewer "Reply with the single word PONG" </dev/null | grep -q PONG'
 t "bugzilla MCP"   bash -c 'opencode run --auto --agent worker "Use the bugzilla MCP bug_info tool on bug 1199999 and reply with its product only" </dev/null | grep -qi tumbleweed'

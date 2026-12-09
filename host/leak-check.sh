@@ -4,7 +4,8 @@
 #   host/leak-check.sh --all      check every tracked file
 # Forbidden: the values from enabler.conf (OBS_USER, GIT_NAME, GIT_EMAIL,
 # SANITIZE_EXTRA_IDS, the IBS_API / IBS_GITEA / INTERNAL_CA_REPO hosts,
-# ENABLER_DATA, $HOME), private keys, token-shaped strings.
+# ENABLER_DATA, ENABLER_DATA_FUNCTIONAL, $HOME), private keys, token-shaped
+# strings.
 # Install as hook:  ln -sf ../../host/leak-check.sh .git/hooks/pre-commit
 set -uo pipefail
 top=$(git rev-parse --show-toplevel)
@@ -18,7 +19,7 @@ if [ -r "$conf" ]; then
   for v in "${OBS_USER:-}" "${GIT_EMAIL:-}" $(echo "${GIT_NAME:-}") \
            $(echo "${SANITIZE_EXTRA_IDS:-}" | tr ',' ' ') \
            "$(host "${IBS_API:-}")" "${IBS_GITEA:-}" "$(host "${INTERNAL_CA_REPO:-}")" \
-           "${ENABLER_DATA:-}" "$HOME"; do
+           "${ENABLER_DATA:-}" "${ENABLER_DATA_FUNCTIONAL:-}" "$HOME"; do
     [ ${#v} -ge 4 ] && pats+=("$(printf '%s' "$v" | sed 's/[.[\*^$+?(){}|]/\\&/g')")
   done
 fi

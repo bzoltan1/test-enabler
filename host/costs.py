@@ -15,6 +15,8 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import enabler_mode  # noqa: E402  (strips --mode from sys.argv)
 sys.path.insert(0, os.path.join(HERE, "bin"))
 import costlib  # noqa: E402
 
@@ -31,7 +33,7 @@ def main():
     args = [a for a in sys.argv[1:] if not a.startswith("-")]
     verbose, as_csv = "-v" in sys.argv, "--csv" in sys.argv
     prices = costlib.load_prices(os.path.join(HERE, "prices.json"))
-    dirs = sorted(d for d in glob.glob(os.path.join(HERE, "results", "*"))
+    dirs = sorted(d for d in glob.glob(os.path.join(enabler_mode.RES, "*"))
                   if os.path.isdir(os.path.join(d, "agent-logs")))
     if args:
         dirs = [d for d in dirs if os.path.basename(d) in args]

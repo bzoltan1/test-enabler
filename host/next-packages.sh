@@ -7,10 +7,14 @@
 #   count; already_enabled rows are never returned.
 # Packages listed in $ENABLER_DATA/HOLD.txt are never returned (one name
 # per line, # comments allowed).
+# --mode functional reads tests_fix_order.csv (and tests_fix_order_zero.csv)
+# from the functional data directory and skips its own results; rows
+# without a list_status count as valid.
 source "$(dirname "$0")/common.sh"
-python3 - "${1:-5}" "$data" "$here/results" "${STATUSES:-valid weak_reference}" <<'PY'
+python3 - "${1:-5}" "$data" "$RESULTS" "${STATUSES:-valid weak_reference}" "$LIST" <<'PY'
 import csv, os, re, sys
 n, data, res, statuses = int(sys.argv[1]), sys.argv[2], sys.argv[3], set(sys.argv[4].split())
+LIST = sys.argv[5]
 statuses.discard("already_enabled")
 done = set(re.findall(r"^\|\s*([^|\s]+)\s*\|", open(f"{data}/progress.md").read(), re.M))
 done |= set(os.listdir(res)) if os.path.isdir(res) else set()
@@ -19,12 +23,12 @@ if os.path.exists(hold_file):
     done |= {l.split("#")[0].strip() for l in open(hold_file)
              if l.split("#")[0].strip()}
 
-primary = sorted(csv.DictReader(open(f"{data}/sle15_fix_order.csv")),
+primary = sorted(csv.DictReader(open(f"{data}/{LIST}")),
                  key=lambda r: int(r["priority_rank"]))
 rows = [r for r in primary
         if r["package"] not in done and r.get("list_status", "valid") in statuses]
 
-zero_file = f"{data}/sle15_fix_order_zero.csv"
+zero_file = f"{data}/{LIST[:-4]}_zero.csv"
 if os.path.exists(zero_file):
     rows.extend(csv.DictReader(open(zero_file)))
 

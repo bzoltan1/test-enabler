@@ -10,7 +10,10 @@ out=${1:-/tmp/opencode/test-enabler-$(date +%Y%m%d).tar.gz}
 mkdir -p "$(dirname "$out")"
 tar -C "$(dirname "$here")" -czf "$out" \
   --exclude=test-enabler/enabler.conf --exclude=test-enabler/results \
+  --exclude=test-enabler/results-functional \
   --exclude='test-enabler/agent/prompts/*.md' --exclude='test-enabler/agent/lessons/*.md' \
+  --exclude='test-enabler/agent/functional/prompts/*.md' \
+  --exclude='test-enabler/agent/functional/lessons/*.md' \
   --exclude=__pycache__ --exclude='*.pyc' "$(basename "$here")"
 if tar -xzOf "$out" | grep -aqE -- '-----BEGIN [A-Z ]*PRIVATE KEY-----|"apiKey"\s*:\s*"[A-Za-z0-9]'; then
   rm -f "$out"; echo "credential-like content found; bundle removed" >&2; exit 1

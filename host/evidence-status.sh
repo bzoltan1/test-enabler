@@ -1,5 +1,7 @@
 #!/bin/bash
 # Evidence job overview.
+# The evidence job belongs to the unit test enabler.
+ENABLER_ONLY_MODE=unit
 source "$(dirname "$0")/common.sh"
 podman ps -a --filter label=evidence=1 --format '{{.Names}}\t{{.Status}}'
 echo

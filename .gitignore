@@ -1,8 +1,11 @@
 enabler.conf
 results/
+results-functional/
 skills/
 agent/prompts/*.md
 agent/lessons/*.md
+agent/functional/prompts/*.md
+agent/functional/lessons/*.md
 __pycache__/
 *.pyc
 prices.local.json

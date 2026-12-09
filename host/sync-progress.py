@@ -25,13 +25,26 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import enabler_mode  # noqa: E402  (strips --mode from sys.argv)
+
+# host/common.sh points ENABLER_DATA at the mode's data directory, so each
+# mode merges into its own progress.md. The row marker is per mode too.
 DATA = os.environ["ENABLER_DATA"]
 PROGRESS = os.path.join(DATA, "progress.md")
 LOCK = PROGRESS + ".lock"
-MARK = "[test-enabler"
-HEADER = ("| package | rank | test history | Factory SR | Factory status | "
-          "SLE codestream(s) | SLE MR URL(s) | SLFO PR | tests passed (TW / SLE) "
-          "| skips | notes |\n|" + "---|" * 11 + "\n")
+if enabler_mode.MODE == "functional":
+    MARK = "[functional-test-enabler"
+    TITLE = "# Installed upstream tests (-tests subpackages) progress\n"
+    HEADER = ("| package | rank | pattern | -tests subpackage | invocation | test history | "
+              "Factory SR | Factory status | SLE codestream(s) | SLE MR URL(s) | SLFO PR | "
+              "runtime tests passed (TW / SLE) | skips | notes |\n|" + "---|" * 14 + "\n")
+else:
+    MARK = "[test-enabler"
+    TITLE = "# SLE 15 test-enablement progress\n"
+    HEADER = ("| package | rank | test history | Factory SR | Factory status | "
+              "SLE codestream(s) | SLE MR URL(s) | SLFO PR | tests passed (TW / SLE) "
+              "| skips | notes |\n|" + "---|" * 11 + "\n")
 
 
 def pkg_of(line):
@@ -41,13 +54,13 @@ def pkg_of(line):
 
 def sync():
     rows = {}
-    for f in sorted(glob.glob(os.path.join(HERE, "results", "*", "progress-row.md"))):
+    for f in sorted(glob.glob(os.path.join(enabler_mode.RES, "*", "progress-row.md"))):
         line = open(f).read().strip()
         if line.startswith("|") and pkg_of(line):
             rows[pkg_of(line)] = line + "\n"
     lines = open(PROGRESS).readlines() if os.path.exists(PROGRESS) else []
     if not lines:
-        lines = ["# SLE 15 test-enablement progress\n", "\n", HEADER]
+        lines = [TITLE, "\n", HEADER]
     out, seen = [], set()
     for line in lines:
         p = pkg_of(line)

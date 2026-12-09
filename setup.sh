@@ -49,11 +49,22 @@ for u in https://api.opensuse.org "$IBS_API" https://src.opensuse.org "https://$
   [ "$code" != 000 ] && ok "$u ($code)" || bad "$u unreachable"
 done
 
-echo "== data directory $data"
+echo "== data directory $UNIT_DATA (unit mode)"
 for f in sle15_fix_order.csv ENABLE_TESTS_PROMPT.md; do
-  [ -r "$data/$f" ] && ok "$f" || bad "$data/$f missing"
+  [ -r "$UNIT_DATA/$f" ] && ok "$f" || bad "$UNIT_DATA/$f missing"
 done
-[ -e "$data/progress.md" ] || { touch "$data/progress.md"; ok "created empty progress.md"; }
+[ -e "$UNIT_DATA/progress.md" ] || { touch "$UNIT_DATA/progress.md"; ok "created empty progress.md"; }
+if [ -n "$FUNCTIONAL_DATA" ]; then
+  echo "== data directory $FUNCTIONAL_DATA (functional mode)"
+  [ "$FUNCTIONAL_DATA" != "$UNIT_DATA" ] && ok "separate from the unit data directory" \
+    || bad "ENABLER_DATA_FUNCTIONAL must not be ENABLER_DATA"
+  for f in tests_fix_order.csv ENABLE_INSTALLED_TESTS_PROMPT.md; do
+    [ -r "$FUNCTIONAL_DATA/$f" ] && ok "$f" || bad "$FUNCTIONAL_DATA/$f missing"
+  done
+  [ -e "$FUNCTIONAL_DATA/progress.md" ] || { touch "$FUNCTIONAL_DATA/progress.md"; ok "created empty progress.md"; }
+else
+  warn "ENABLER_DATA_FUNCTIONAL not set: --mode functional is not available"
+fi
 
 echo "== credential files named in enabler.conf"
 for v in OSCRC SSH_KEY_IBS SSH_KEY_IBS_GITEA SSH_KEY_OBS_GITEA TEA_CONFIG \

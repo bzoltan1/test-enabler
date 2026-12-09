@@ -1,0 +1,3 @@
+package,priority_rank,sles,sles_versions,bug_suse,bug_fixed,bug_sec,oqa_class,how,effort,confidence,proposed_invocation,needs
+examplepkg,1,1,"15-SP7,16.0",12,9,3,none,cmake-option,medium,medium,/usr/libexec/examplepkg-tests/run,none-known
+example-gnome-lib,2,0,,0,0,0,none,meson-installed-tests,low,high,gnome-desktop-testing-runner example-gnome-lib,display

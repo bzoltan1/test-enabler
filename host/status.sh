@@ -3,9 +3,10 @@
 # "blocked" is shown as needs_human when a human or maintainer decision is the
 # reason, otherwise as waiting. ready_for_human_review is shown as needs_review.
 # Done time comes from state.json, falling back to the container exit time.
+# --mode functional shows the functional-test runs (tf-* containers).
 source "$(dirname "$0")/common.sh"
-"$here/host/sync-progress.sh" >/dev/null
-python3 - "$here/results" <<'PY'
+"$here/host/sync-progress.sh" --mode "$ENABLER_MODE" >/dev/null
+python3 - "$RESULTS" "$ENABLER_MODE" "$CPREFIX" <<'PY'
 import glob
 import json
 import os
@@ -13,7 +14,7 @@ import subprocess
 import sys
 from datetime import datetime, timezone
 
-results = sys.argv[1]
+results, mode, prefix = sys.argv[1], sys.argv[2], sys.argv[3] + "-"
 now = datetime.now(timezone.utc)
 
 HUMAN = (
@@ -52,10 +53,13 @@ try:
         capture_output=True, text=True, timeout=30,
     ).stdout
     for c in json.loads(raw or "[]"):
+        # Containers from before the modes have no enabler-mode label: unit.
+        if (c.get("Labels") or {}).get("enabler-mode", "unit") != mode:
+            continue
         pkg = (c.get("Labels") or {}).get("package")
         if not pkg:
             names = c.get("Names") or []
-            pkg = names[0][3:] if names and names[0].startswith("te-") else None
+            pkg = names[0][3:] if names and names[0].startswith(prefix) else None
         if pkg:
             containers[pkg] = c
 except Exception:
