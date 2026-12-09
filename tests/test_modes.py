@@ -196,6 +196,22 @@ class FunctionalReport(unittest.TestCase):
         self.assertEqual(self.r.validate_report("factory", rep), [])
         self.assertEqual(self.o.exit_code("needs_upstream"), 2)
 
+    def test_ready_for_sle(self):
+        rep = {"outcome": "ready_for_sle", "reason": "no bsc/jsc asks for the subpackage"}
+        self.assertTrue(self.r.validate_report("factory", rep), "factory phase must refuse it")
+        p = self.r.validate_report("sle", rep)
+        self.assertTrue(any("tracker_needed" in x for x in p), p)
+        sd = self.r.phase_dir("sle")
+        open(f"{sd}/change.diff", "w").write("x")
+        rep.update(tracker_needed="bsc payload", diff_file=f"{sd}/change.diff")
+        self.assertEqual(self.r.validate_report("sle", rep), [])
+        self.assertEqual(self.o.exit_code("ready_for_sle"), 0)
+        self.assertIn("ready_for_sle", self.o.OK)
+        self.r.state["phases"] = {"factory": {"outcome": "submitted"},
+                                  "sle": {"outcome": "ready_for_sle"}}
+        self.assertEqual(self.o.overall(self.r, ["factory", "sle"]), "ready_for_sle")
+        self.assertEqual(self.o.overall(self.r, ["factory"]), "ready_for_human_review")
+
     def test_stale_rpms(self):
         g = self.good["runtime_gate"]
         self.assertEqual(self.r.f_runtime_stale(g), [])
@@ -483,6 +499,14 @@ class HostModeSelection(unittest.TestCase):
         self.assertEqual(rc, 2, out)
         rc, out = self.common("p", ENABLER_ONLY_MODE="unit", ENABLER_MODE="functional")
         self.assertIn("mode=unit", out)
+
+    def test_default_phases(self):
+        script = 'source host/common.sh; echo "$DEFAULT_PHASES"'
+        e = dict(BASE_ENV, ENABLER_CONF=self.conf, HOME=self.tmp)
+        out = [subprocess.run(["bash", "-c", script, "_", *a], cwd=HERE, env=e,
+                              capture_output=True, text=True).stdout.strip()
+               for a in ((), ("--mode", "functional"))]
+        self.assertEqual(out, ["factory,sle", "factory"])
 
     def test_python_tools(self):
         code = "import sys; sys.path.insert(0, 'host'); import enabler_mode as m; print(m.MODE, m.RES.split('/')[-1], sys.argv[1:])"

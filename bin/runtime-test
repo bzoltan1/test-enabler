@@ -136,6 +136,9 @@ exit $rc
 
 %changelog
 EOF
+  # Tumbleweed derives SOURCE_DATE_EPOCH from the newest entry.
+  echo "* $(LC_ALL=C date -u '+%a %b %d %Y') runtime-test <runtime-test@localhost> - 1-0"
+  echo "- Generated"
 } > "$work/pkg/enabler-runtime-check.spec"
 
 {

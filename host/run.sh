@@ -5,7 +5,7 @@
 #   host/run.sh --mode functional tiff
 #   host/run.sh --mode functional $(host/next-packages.sh --mode functional 3)
 # Settings: enabler.conf, overridable from the environment:
-#   SUBMIT_FACTORY [1]  SUBMIT_SLE [0]  PHASES [factory,sle]
+#   SUBMIT_FACTORY [1]  SUBMIT_SLE [0]  PHASES [unit: factory,sle; functional: factory]
 #   LOCAL_BUILD_LIMIT [12] REVIEW_ROUNDS [4] OBS_ROUNDS [4] WALL_HOURS [24]
 #   BUILD_MEMORY [8192] BUILD_JOBS [4] KEEP_BUILD_ROOT [0]
 #   CPUS / MEMORY [unset: cgroup limits]
@@ -43,7 +43,7 @@ for pkg in "$@"; do
     "${MODE_ARGS[@]}" \
     "${ENV_ARGS[@]}" \
     -e SUBMIT_FACTORY="${SUBMIT_FACTORY:-1}" -e SUBMIT_SLE="${SUBMIT_SLE:-0}" \
-    -e PHASES="${PHASES:-factory,sle}" \
+    -e PHASES="${PHASES:-$DEFAULT_PHASES}" \
     -e LOCAL_BUILD_LIMIT="${LOCAL_BUILD_LIMIT:-12}" -e REVIEW_ROUNDS="${REVIEW_ROUNDS:-4}" \
     -e OBS_ROUNDS="${OBS_ROUNDS:-4}" -e WALL_HOURS="${WALL_HOURS:-24}" \
     -e BUILD_MEMORY="${BUILD_MEMORY:-8192}" -e BUILD_JOBS="${BUILD_JOBS:-4}" \

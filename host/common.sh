@@ -67,13 +67,15 @@ case $ENABLER_MODE in
   unit)
     data=$UNIT_DATA RESULTS=$UNIT_RESULTS OTHER_RESULTS=$FUNCTIONAL_RESULTS
     CPREFIX=te OTHER_CPREFIX=tf LIST=sle15_fix_order.csv
-    MASTER_PROMPT=ENABLE_TESTS_PROMPT.md ;;
+    MASTER_PROMPT=ENABLE_TESTS_PROMPT.md DEFAULT_PHASES=factory,sle ;;
   functional)
     : "${FUNCTIONAL_DATA:?ENABLER_DATA_FUNCTIONAL not set in $conf (the functional-test data directory)}"
     [ "$FUNCTIONAL_DATA" != "$UNIT_DATA" ] || { echo "ENABLER_DATA_FUNCTIONAL must differ from ENABLER_DATA" >&2; exit 2; }
     data=$FUNCTIONAL_DATA RESULTS=$FUNCTIONAL_RESULTS OTHER_RESULTS=$UNIT_RESULTS
     CPREFIX=tf OTHER_CPREFIX=te LIST=tests_fix_order.csv
-    MASTER_PROMPT=ENABLE_INSTALLED_TESTS_PROMPT.md ;;
+    MASTER_PROMPT=ENABLE_INSTALLED_TESTS_PROMPT.md
+    # Factory first; the SLE phase runs on request (PHASES=factory,sle).
+    DEFAULT_PHASES=factory ;;
   *) echo "unknown mode '$ENABLER_MODE' (unit or functional)" >&2; exit 2 ;;
 esac
 # Python helpers and sync-progress read these.

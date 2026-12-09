@@ -215,6 +215,11 @@ The functional mode differs from the unit mode in these steps:
 - Outcome `needs_upstream`: the installed run needs an upstream source
   change; the worker writes `needs-upstream.md` and stops (exit code 2,
   like `blocked`).
+- `PHASES` defaults to `factory`. With `PHASES=factory,sle`, the SLE
+  phase submits only where a bsc/jsc asks for the new subpackage.
+  Otherwise it ends as `ready_for_sle` (exit code 0): the SLE diff is
+  prepared, built and runtime-tested once, and the proposed bug payload
+  is in `results-functional/<pkg>/sle/report.json` (`tracker_needed`).
 - The finalize step runs `runtime-test` on the OBS-built binaries.
 - The base system of the build root is larger than a minimal install,
   so a missing Requires for a common tool can pass there. The prompt
@@ -425,7 +430,7 @@ changes. Their providers must be in `OPENCODE_CONFIG`; rerun
 |---|---|---|
 | SUBMIT_FACTORY | 1 | create real Factory SRs / PRs |
 | SUBMIT_SLE | 0 | 0 = dry run: IBS branch builds, plan file instead of MR/PR |
-| PHASES | factory,sle | phases to run |
+| PHASES | factory,sle (functional: factory) | phases to run |
 | LOCAL_BUILD_LIMIT | 12 | local builds per phase |
 | REVIEW_ROUNDS | 4 | review rounds per phase |
 | OBS_ROUNDS | 4 | OBS/IBS build fix rounds per phase |

@@ -174,7 +174,7 @@ home:{OBS_USER} belongs to the unit test enabler or to a person: read only.
         return f"""Write the report to {pd}/report.json (JSON, overwrite it every
 time). Fields:
 {{
-  "outcome": "ready" | "impossible" | "blocked" | "already_enabled" | "needs_upstream",
+  "outcome": "ready" | "impossible" | "blocked" | "already_enabled" | "needs_upstream" | "ready_for_sle (sle phase only)",
   "reason": "evidence when not ready (what you found, files, logs, bugs)",
   "workflow": "obs" | "git",
   "pattern": "A | B | C | D | E | F, combined like E+D+F (master prompt, step 5)",
@@ -204,6 +204,7 @@ time). Fields:
                    "api": "only with project"}},
   "skips": [{{"test": "name", "reason": "cause"}}],
   "needs_upstream_file": "{pd}/needs-upstream.md (outcome needs_upstream only)",
+  "tracker_needed": "ready_for_sle only: the proposed bsc/jsc payload (product, component, summary, description)",
   "diff_file": "{pd}/change.diff (full diff of all changed files vs the base)",
   "changes_entry": "the exact .changes entry text",
   "request_message": "the exact SR/MR/PR message",
@@ -249,9 +250,12 @@ SLE ships older versions: adapt the change, do not copy the Factory
 spec; the test set, the runner and the Requires can differ. Build
 x86_64 and i586 for each codestream you target, and run runtime-test
 against the oldest and the newest codestream's repository.
-Check for a bsc/jsc or maintainer approval before the final build
-matrix. If none exists, report blocked with the prepared diff and a
-proposed bug payload; do not spend the full matrix first.
+A new subpackage in a maintenance update is a product decision. Check
+for a bsc/jsc or maintainer approval that asks for it before the final
+build matrix. If none exists, set outcome ready_for_sle: the prepared
+diff in diff_file, one local build and runtime-test run against the
+newest codestream, and the proposed bug payload in tracker_needed. Do
+not build the full matrix and do not submit.
 """
         else:
             extra = f"""
@@ -424,7 +428,9 @@ install, or as proof that none do; "unit tests only" when the tree
 also has functional tests; "needs upstream" where the harness already
 honours an environment variable or a runner can set the path; "not a
 candidate" where a display or hardware skip would leave most tests
-running.
+running; "ready_for_sle" when a bsc/jsc or maintainer approval that
+asks for the subpackage exists, or when the prepared SLE diff was not
+built and runtime-tested once.
 
 Write @@OUT@@ with a bash heredoc, JSON:
 {{"verdict": "confirm" | "dispute", "summary": "...",
@@ -491,10 +497,17 @@ discover a missing target on their own."""
                     f"build_targets project {prj!r} ends with the package name; "
                     f"use {prj[:-(len(pkg) + 1)]!r} as project and {pkg!r} as package")
         oc = rep.get("outcome")
-        claims = ("impossible", "blocked", "already_enabled", "needs_upstream")
+        claims = ("impossible", "blocked", "already_enabled", "needs_upstream") + \
+            (("ready_for_sle",) if phase == "sle" else ())
         if oc not in ("ready",) + claims:
-            problems.append("outcome must be ready, impossible, blocked, already_enabled "
-                            "or needs_upstream")
+            problems.append("outcome must be ready, impossible, blocked, already_enabled, "
+                            "needs_upstream" + (" or ready_for_sle" if phase == "sle" else ""))
+        if oc == "ready_for_sle":
+            if not rep.get("tracker_needed"):
+                problems.append("ready_for_sle needs 'tracker_needed': the proposed bsc/jsc payload")
+            df = rep.get("diff_file")
+            if not df or not os.path.exists(df):
+                problems.append("ready_for_sle needs 'diff_file' with the prepared SLE change")
         if oc in claims and not rep.get("reason"):
             problems.append("outcome needs a 'reason' with evidence")
         if oc == "needs_upstream":
@@ -742,8 +755,10 @@ End with: REPORT WRITTEN.""")
             reqs(fr), fph.get("outcome") or fph.get("status"),
             ", ".join(str(t.get("name") or "") for t in (sr.get("targets") or [])
                       if t.get("kind") == "ibs_maintenance") or "-",
-            reqs(sr) if SUBMIT["sle"] else
-            (f"dry run: {self.rdir}/sle/submit_plan.md" if sph.get("outcome") == "dry_run_ready" else "-"),
+            (f"ready for SLE, tracker needed: {self.rdir}/sle/report.json"
+             if sph.get("outcome") == "ready_for_sle" else
+             reqs(sr) if SUBMIT["sle"] else
+             (f"dry run: {self.rdir}/sle/submit_plan.md" if sph.get("outcome") == "dry_run_ready" else "-")),
             ", ".join(str(t.get("git_fork") or "") for t in (sr.get("targets") or [])
                       if t.get("kind") == "slfo_git" and t.get("git_fork")) or "-",
             f"TW: {counts(fr) or '-'} / SLE: {counts(sr) or '-'}",
@@ -2167,11 +2182,16 @@ Keep it under 80 lines. End with: LEARNINGS WRITTEN."""
         self.log(f"RECORDED outcome={outcome}")
 
 
-OK = ("submitted", "dry_run_ready", "already_enabled")
+# ready_for_sle (functional, sle phase): the SLE change is prepared and
+# waits for a tracker or a maintainer decision. A finished state, not a
+# failure.
+OK = ("submitted", "dry_run_ready", "already_enabled") + (("ready_for_sle",) if FUNCTIONAL else ())
 
 
 def overall(run, phases):
     outs = {p: run.ph(p).get("outcome") for p in phases}
+    if FUNCTIONAL and "ready_for_sle" in outs.values() and all(o in OK for o in outs.values()):
+        return "ready_for_sle"
     if all(o == "already_enabled" for o in outs.values()):
         return "already_enabled"
     if all(o in OK for o in outs.values()):
@@ -2182,7 +2202,8 @@ def overall(run, phases):
 
 
 def exit_code(outcome):
-    if outcome in ("ready_for_human_review", "dry_run_ready", "already_enabled"):
+    if outcome in ("ready_for_human_review", "dry_run_ready", "already_enabled") or \
+            (FUNCTIONAL and outcome == "ready_for_sle"):
         return 0
     if outcome in ("impossible", "blocked") or (FUNCTIONAL and outcome == "needs_upstream"):
         return 2
@@ -2213,19 +2234,20 @@ def main():
             try:
                 res = run.run_phase(phase)
             except Stop as s:
-                if s.outcome != "already_enabled":
+                if s.outcome != "already_enabled" and \
+                        not (FUNCTIONAL and s.outcome == "ready_for_sle"):
                     raise
-                run.ph(phase).update(status="finished", outcome="already_enabled",
+                run.ph(phase).update(status="finished", outcome=s.outcome,
                                      reason=s.reason)
                 run.save()
-                res = "already_enabled"
+                res = s.outcome
             run.log(f"phase {phase}: {res}")
             if res not in OK:
                 raise Stop(res, run.ph(phase).get("reason", ""))
         outcome = overall(run, phases)
         reason = "; ".join(f"{p}: {run.ph(p).get('outcome')}" +
                            (f" ({run.ph(p).get('reason', '')[:300]})"
-                            if run.ph(p).get("outcome") == "already_enabled" else "")
+                            if run.ph(p).get("outcome") in ("already_enabled", "ready_for_sle") else "")
                            for p in phases)
     except Stop as s:
         outcome, reason = s.outcome or "error", s.reason or ""

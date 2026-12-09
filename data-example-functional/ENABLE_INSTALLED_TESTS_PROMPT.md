@@ -52,8 +52,10 @@ A new `<name>-tests` subpackage that:
 4. leaves the payload of every other subpackage unchanged, apart from
    test files moved out of the main or `-devel` package;
 5. leaves `%check` and what it runs unchanged; and
-6. has a request to the devel project (Factory first), and for SLE a
-   maintenance request only where a tracker asks for it.
+6. has a request to the devel project (Factory first). The SLE phase
+   runs only when asked for (`PHASES=factory,sle`); it submits only
+   where a tracker asks for the subpackage, otherwise it ends as
+   `ready_for_sle` with the prepared change.
 
 ## Mode isolation (hard rules)
 - Branch only into your own projects:
@@ -364,10 +366,11 @@ and report it instead of resubmitting.
   request pins its source revision, so a new commit does not update it.
 - SLE: a new binary subpackage in a maintenance update is a product
   decision (the maintenance team adds it to the channels). Without a
-  bsc/jsc or maintainer approval that asks for it, report `blocked`
-  with the prepared diff and a proposed bug payload in
-  `tracker_needed`; do not submit and do not build the full matrix
-  first.
+  bsc/jsc or maintainer approval that asks for it, set the outcome
+  `ready_for_sle`: the prepared diff, one local build and runtime-test
+  run against the newest codestream, and the proposed bug payload in
+  `tracker_needed`. Do not submit and do not build the full matrix.
+  A person files the bug and starts the SLE phase again.
 
 ### 11. After publish (the orchestrator drives these steps)
 The orchestrator polls the OBS/IBS builds of your branch and asks you
