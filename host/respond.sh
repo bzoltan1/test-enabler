@@ -72,7 +72,7 @@ if [ "$cmd" = list ]; then
   for h in "$RESULTS"/*/respond*/human_needed.md; do
     [ -e "$h" ] && echo "HUMAN   $(basename "$(dirname "$(dirname "$h")")") $h"
   done
-  echo "new maintainer input (not handled yet):"
+  echo "ACTION items (the responder takes the comment ones; build failures are for you):"
   python3 - "$here" "$ENABLER_MODE" "$@" <<'PY'
 import json, subprocess, sys
 here, mode, pkgs = sys.argv[1], sys.argv[2], sys.argv[3:]
@@ -82,7 +82,9 @@ out = subprocess.run([sys.executable, f"{here}/host/threads.py", "--mode", mode,
 for line in out.splitlines():
     r = json.loads(line)
     if r.get("verdict") == "ACTION":
-        print(f"  {r['package']:22} {r['url']}  {r['why'][:100]}")
+        kind = "comment" if r["why"].startswith(("comment by", "changes requested", "declined")) \
+            and "_bot" not in r["why"] and "autogits" not in r["why"] else "build  "
+        print(f"  {kind} {r['package']:22} {r['url']}  {r['why'][:90]}")
 PY
   exit 0
 fi
