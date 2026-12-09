@@ -12,10 +12,7 @@
 set -euo pipefail
 source "$(dirname "$0")/common.sh"
 [ "${AUTO_LEARN:-1}" = 1 ] || { echo "learn: AUTO_LEARN=0, skipped"; exit 0; }
-TASK_MODELS=$CURATOR_MODEL
-case "$TASK_MODELS" in amazon-bedrock/*)
-  USES_BEDROCK=1; SECRET_ARGS+=(-v "$AWS_CREDS_DIR:/run/aws-bedrock:ro"); require_aws_creds ;;
-esac
+require_aws_creds
 export UNIT_DATA FUNCTIONAL_DATA ENABLER_DATA_FUNCTIONAL=$FUNCTIONAL_DATA
 mkdir -p "$RESULTS/_curator"
 # One curation at a time per mode: the store is read, merged and written.

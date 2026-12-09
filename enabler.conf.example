@@ -120,8 +120,11 @@ AUTO_LEARN=1
 # active automatic lessons per mode.
 CURATOR_MODEL=
 MAX_AUTO_LESSONS=60
-# Auditor for host/self-review.sh and host/audit.sh.
+# External reviewer for host/self-review.sh and host/audit.sh. It runs on
+# this host with the host's opencode and AWS profile EXTERNAL_AWS_PROFILE,
+# never in a container. Container roles may not use Bedrock models.
 AUDIT_MODEL=amazon-bedrock/eu.anthropic.claude-opus-5-5
+EXTERNAL_AWS_PROFILE=bedrock
 # host/audit.sh: send blocker/major findings back to the worker (1), and
 # let the auditor confirm the revision (1).
 AUDIT_FIX=1

@@ -3,11 +3,13 @@
 
   curate       turn finished runs' learnings into a proposal for the
                automatic lessons file (host/learned.py applies it)
-  self-review  an auditor model reviews the prompts, lessons and code
-  audit PKG    an auditor model reviews a submitted change; serious
-               findings go back to the worker (revise)
+  revise PKG   apply the serious findings of an external audit
   respond PKG  read maintainer comments on a request or PR, classify them,
                apply technical requests (revise), draft a short reply
+
+All of them run in the container on the container models (the worker,
+reviewer and curator). The external reviews (self-review, the audit
+verdict) run on the host: host/extreview.py.
 
 The model calls, limits, gates and records reuse orchestrate.Run. Every
 call is logged under results/<dir>/agent-logs/, so host/costs.py prices
@@ -22,7 +24,6 @@ import re
 import shutil
 import subprocess
 
-AUDITOR = "auditor"
 CURATOR = "curator"
 STANCE = "/data/RESPONDER_STANCE.md"
 
@@ -194,70 +195,6 @@ Your final reply must also contain the same JSON object. End with: CURATION WRIT
     return 0 if os.path.exists(out) else 1
 
 
-# ================================================================ self-review
-def task_self_review(O, a):
-    run = mkrun(O, "_self-review", {AUDITOR: env(O, "AUDIT_MODEL")})
-    ts = a.ts or stamp(O)
-    pd = f"{run.rdir}/selfreview/{ts}"
-    snap = f"{pd}/snapshot"
-    if not os.path.isdir(snap):
-        print(f"no snapshot at {snap}")
-        return 2
-    out_json, out_md = f"{pd}/findings.json", f"{pd}/report.md"
-    msg = f"""You are an independent senior reviewer of an agentic system that
-enables upstream tests in openSUSE and SLE packages. You review the
-system itself, not a package. Read only; write only your two output
-files. Scope: {a.scope}.
-
-Snapshot (read only), {snap}:
-- repo/: the code, tracked files only (bin/orchestrate.py, bin/tasks.py,
-  guard/guard.py, bin/local-build, bin/runtime-test, host/, agent/AGENTS*.md,
-  data-example*/, tests/, README.md)
-- data-<mode>/: the live master prompt, the lessons files, LESSONS_AUTO.*
-  (machine-curated lessons), RESPONDER_STANCE.md, the head of the list
-- stats/: recent outcomes (index.jsonl tail, outcome counts), the curator's
-  prompt issues, the review-round report, the request states
-
-Look for, in this order:
-1. contradictions between the master prompts, AGENTS*.md, the lessons and
-   the code (a rule one file states and another file or the orchestrator
-   breaks);
-2. rules the prompt states but nothing enforces, and enforcement holes:
-   the guard, the gates, report validation, the runtime gate, the
-   responder's posting, the mode isolation;
-3. lessons that are wrong, stale, duplicated, contradict the prompt, are
-   package trivia, or would loosen a rule; machine-curated lessons that
-   should be vetoed (give the id);
-4. failure patterns in the outcomes that a prompt or tool change would
-   prevent (name the runs);
-5. cost and time waste (model calls, builds, waits);
-6. missing or weak tests.
-Verify every finding in the snapshot before you report it; mark the ones
-you could not verify "needs verification". Do not report style taste.
-
-Write {out_json} with a bash heredoc, JSON:
-{{"summary": "3 to 6 sentences",
-  "findings": [{{"where": "file:line", "rule": "what is wrong", "severity": "blocker|major|minor|nit",
-                 "effort": "S|M|L", "fix": "concrete change", "evidence": "what you read",
-                 "verified": true, "cwe": "if a security finding"}}],
-  "veto_lessons": [{{"id": "LESSONS_AUTO id", "why": ""}}],
-  "prompt_edits": [{{"file": "", "change": "exact wording to add, drop or replace"}}]}}
-and {out_md}: the same findings as a table `file:line | rule | severity |
-effort | fix`, most severe first, then the prompt edits. Your final reply
-must also contain the JSON object. End with: SELF REVIEW WRITTEN."""
-    run.agent(AUDITOR, msg, "selfreview", f"r{ts}")
-    recover_json(run, AUDITOR, "selfreview", f"r{ts}", out_json, "findings")
-    cost = phase_cost(O, run, "selfreview", f"r{ts}")
-    rv = run.read_json(out_json)
-    counts = {}
-    for f in rv.get("findings") or []:
-        counts[f.get("severity", "?")] = counts.get(f.get("severity", "?"), 0) + 1
-    write_json(f"{pd}/summary.json", {"ts": ts, "scope": a.scope, "model": env(O, "AUDIT_MODEL"),
-                                      "findings": counts, "cost": cost})
-    print(f"SELF-REVIEW {pd}/report.md findings={counts} cost=${cost['usd']:.2f}")
-    return 0 if "_error" not in rv else 1
-
-
 # ===================================================================== revise
 def revise(O, run, phase, target, demands, why, url, fresh_session):
     """Change an already submitted request: worker, gates, review, builds.
@@ -341,74 +278,37 @@ requests and rewrite the report. End with: REPORT WRITTEN.""")
     return "revised", rep["requests"]
 
 
-# ====================================================================== audit
-def task_audit(O, a):
-    run = mkrun(O, a.package, {AUDITOR: env(O, "AUDIT_MODEL")})
-    target, url = a.target, a.request
-    phase = next_phase(run, "audit")
+# ============================================================= revise (audit)
+def task_revise(O, a):
+    """Apply the blocker and major findings of an external audit.
+
+    host/extreview.py wrote the findings (results/<pkg>/<phase>/audit-1.json)
+    and the phase record; the auditor itself never runs in a container.
+    """
+    run = mkrun(O, a.package, {})
+    phase, target, url = a.phase, a.target, a.request
     ph = run.ph(phase)
     ph.update(target=target, kind="audit", request=url, status="running")
     run.save()
-    pd = run.phase_dir(phase)
-    out = f"{pd}/audit-1.json"
-    head = f"""You are an independent senior auditor (a second opinion after the
-primary reviewer approved). The change below is ALREADY SUBMITTED:
-{url}. Audit the SUBMITTED revision: compare what the request or PR really
-contains (`osc request show -d {url.rsplit('/', 1)[-1]}` / `osc rdiff` for OBS,
-the PR diff for git) with the recorded change.diff, and check the target
-for news since submission (a newer version in the devel project, a
-competing request, maintainer comments). Severity: blocker = must not
-land as is; major = a maintainer would rightly ask for a change; minor
-and nit = optional. Do not report taste.
-
-"""
-    run.agent(AUDITOR, head + run.msg_review(target, 1, f"audit of the submitted {url}", out=out),
-              phase, "audit1")
-    run.recover_verdict(AUDITOR, phase, "audit1", out)
-    rv = run.read_json(out)
-    serious = [f for f in rv.get("findings") or [] if f.get("severity") in ("blocker", "major")]
-    ph["audit_verdict"] = rv.get("verdict")
-    ph["audit_findings"] = len(rv.get("findings") or [])
-    ph["audit_serious"] = len(serious)
+    found = run.read_json(a.findings)
+    serious = [f for f in found.get("findings") or [] if f.get("severity") in ("blocker", "major")]
+    if not serious:
+        ph.update(status="finished", outcome="audit_minor_only")
+        run.save()
+        print(f"REVISE {run.pkg} {phase}: nothing serious to fix")
+        return 0
+    demands = "\n".join(f"- [{f.get('severity')}] {f.get('where')}: {f.get('problem')} "
+                        f"Fix: {f.get('fix')}" for f in serious)
+    try:
+        outcome, info = revise(O, run, phase, target, demands,
+                               f"an external audit ({a.findings}) found {len(serious)} "
+                               "blocker/major issue(s)", url, fresh_session=True)
+    except O.Stop as s:
+        outcome, info = s.outcome, s.reason
+    ph.update(status="finished", outcome=outcome, result=info, cost=phase_cost(O, run, phase))
     run.save()
-    outcome, info = "audit_clean" if not rv.get("findings") else "audit_minor_only", ""
-    if "_error" in rv:
-        outcome, info = "error", rv["_error"]
-    elif serious and env(O, "AUDIT_FIX", "1") == "1":
-        demands = "\n".join(f"- [{f.get('severity')}] {f.get('where')}: {f.get('problem')} "
-                            f"Fix: {f.get('fix')}" for f in serious)
-        try:
-            outcome, info = revise(O, run, phase, target, demands,
-                                   f"the audit {out} found {len(serious)} blocker/major issue(s)",
-                                   url, fresh_session=True)
-        except O.Stop as s:
-            outcome, info = s.outcome, s.reason
-        if outcome == "revised" and env(O, "AUDIT_CONFIRM", "1") == "1":
-            out2 = f"{pd}/audit-2.json"
-            run.agent(AUDITOR, head.replace("ALREADY SUBMITTED", "REVISED after your audit") +
-                      f"Your first audit: {out}. Check that its blocker and major findings "
-                      "are fixed in the revision.\n\n" +
-                      run.msg_review(phase, 2, "confirm the revision", out=out2), phase, "audit2")
-            run.recover_verdict(AUDITOR, phase, "audit2", out2)
-            rv2 = run.read_json(out2)
-            left = [f for f in rv2.get("findings") or [] if f.get("severity") in ("blocker", "major")]
-            ph["confirm_verdict"], ph["confirm_serious"] = rv2.get("verdict"), len(left)
-            if left:
-                outcome = "audit_unresolved"
-    elif serious:
-        outcome = "audit_findings_open"
-    ph.update(status="finished", outcome=outcome, result=info)
-    cost = phase_cost(O, run, phase)
-    ph["cost"] = cost
-    run.save()
-    with open(f"{run.rdir}/learnings-{phase}.md", "w") as f:
-        f.write(f"# {run.pkg}: audit {phase} ({O.ts()})\n\nRequest: {url}\nOutcome: {outcome}\n\n"
-                "## Audit findings\n" + ("\n".join(
-                    f"- [{x.get('severity')}] {x.get('where')}: {x.get('problem')}"
-                    for x in rv.get("findings") or []) or "none") + "\n")
-    print(f"AUDIT {run.pkg} {phase}: {outcome} findings={ph['audit_findings']} "
-          f"serious={len(serious)} cost=${cost['usd']:.2f}")
-    return 0 if outcome not in ("error", "error_report") else 1
+    print(f"REVISE {run.pkg} {phase}: {outcome} {info}")
+    return 0 if outcome in ("revised", "dry_run_ready") else 2
 
 
 # ==================================================================== respond
@@ -663,7 +563,7 @@ REPLY WRITTEN.""")
 def main(O, argv):
     ap = argparse.ArgumentParser(prog="orchestrate.py --task")
     ap.add_argument("--task", required=True,
-                    choices=("curate", "self-review", "audit", "respond"))
+                    choices=("curate", "revise", "respond"))
     ap.add_argument("package", nargs="?")
     ap.add_argument("--packages", default="")
     ap.add_argument("--ts", default="")
@@ -671,12 +571,14 @@ def main(O, argv):
     ap.add_argument("--target", default="factory")
     ap.add_argument("--request", default="")
     ap.add_argument("--thread", default="")
+    ap.add_argument("--phase", default="")
+    ap.add_argument("--findings", default="")
     a = ap.parse_args(argv)
-    if a.task in ("audit", "respond") and not a.package:
+    if a.task in ("revise", "respond") and not a.package:
         ap.error(f"--task {a.task} needs a package")
     try:
-        return {"curate": task_curate, "self-review": task_self_review,
-                "audit": task_audit, "respond": task_respond}[a.task](O, a)
+        return {"curate": task_curate, "revise": task_revise,
+                "respond": task_respond}[a.task](O, a)
     finally:
         for g in ("submit_factory", "submit_sle"):
             O.Run.gate(g, False)

@@ -189,31 +189,23 @@ class TaskFlows(unittest.TestCase):
         import argparse
         a = argparse.Namespace(package="examplepkg", packages="", ts="", scope="x",
                                target="factory", request="https://build.opensuse.org/request/show/7",
-                               thread="")
+                               thread="", phase="", findings="")
         a.__dict__.update(kw)
         return a
 
-    def test_audit_clean_and_serious(self):
-        def agent(who, msg, phase, step, session=None, final=False):
-            self.calls.append((who, phase, step))
-            out = msg.split("Write ")[-1].split(" with a bash heredoc")[0]
-            verdict = {"verdict": "changes_requested",
-                       "findings": [{"severity": "major", "where": "x.spec:1", "problem": "p",
-                                     "fix": "f"}]} if step == "audit1" else {"verdict": "approve",
-                                                                            "findings": []}
-            json.dump(verdict, open(out, "w"))
-        self.r.agent = agent
-        revised = []
+    def test_revise_from_findings(self):
+        f = f"{self.t}/audit-1.json"
+        json.dump({"verdict": "changes_requested", "findings": [
+            {"severity": "major", "where": "x.spec:1", "problem": "p", "fix": "f"},
+            {"severity": "nit", "where": "y", "problem": "q", "fix": "g"}]}, open(f, "w"))
+        got = []
         self.T.revise = lambda O, run, phase, target, demands, why, url, fresh_session: \
-            (revised.append(demands) or ("revised", ["https://build.opensuse.org/request/show/8"]))
-        self.T.phase_cost = lambda *a, **k: {"usd": 1.5, "unpriced_tokens": 0, "calls": 2,
-                                             "models": []}
-        self.assertEqual(self.T.task_audit(self.O, self.args()), 0)
-        ph = self.r.state["phases"]["audit1"]
-        self.assertEqual((ph["outcome"], ph["audit_serious"], ph["confirm_serious"]),
-                         ("revised", 1, 0))
-        self.assertIn("[major] x.spec:1", revised[0])
-        self.assertEqual([c[2] for c in self.calls], ["audit1", "audit2"])
+            (got.append(demands) or ("revised", ["https://build.opensuse.org/request/show/8"]))
+        self.T.phase_cost = lambda *a, **k: {"usd": 0.0, "unpriced_tokens": 1, "calls": 1, "models": []}
+        self.assertEqual(self.T.task_revise(self.O, self.args(phase="audit1", findings=f)), 0)
+        self.assertEqual(self.r.state["phases"]["audit1"]["outcome"], "revised")
+        self.assertIn("[major] x.spec:1", got[0])
+        self.assertNotIn("[nit]", got[0])
 
     def respond(self, decision, post, kind="nontechnical_concern"):
         pd_holder = {}
@@ -313,6 +305,117 @@ class TaskFlows(unittest.TestCase):
         self.assertTrue(self.T.validate_analysis(pd, {"decision": "change", "items": [
             {"kind": "technical_question"}]}))
         self.assertTrue(self.T.validate_analysis(pd, {"decision": "nope", "items": []}))
+
+
+FAKE_OPENCODE = r"""#!/usr/bin/python3
+import json, os, sys
+cfg = json.load(open(os.environ["XDG_CONFIG_HOME"] + "/opencode/opencode.json"))
+assert list(cfg["provider"]) == ["amazon-bedrock"], cfg["provider"]
+assert cfg["agent"]["auditor"]["permission"]["bash"] == "deny"
+assert not any(k.startswith(("FAKE", "OPENCODE")) for k in os.environ), sorted(os.environ)
+home = os.environ["HOME"]
+open(home + "/seen", "w").write(" ".join(sys.argv[1:4]) + "\n" + sys.argv[-1])
+print(json.dumps({"type": "step_finish", "part": {"type": "step-finish", "cost": 0.25,
+      "tokens": {"input": 10, "output": 5, "cache": {"read": 100, "write": 0}}}}))
+print(json.dumps({"type": "text", "part": {"text": open(home + "/reply").read()}}))
+"""
+
+
+class ExternalReview(unittest.TestCase):
+    def setUp(self):
+        self.t = tempfile.mkdtemp()
+        os.makedirs(f"{self.t}/bin")
+        open(f"{self.t}/bin/opencode", "w").write(FAKE_OPENCODE)
+        os.chmod(f"{self.t}/bin/opencode", 0o755)
+        json.dump({"provider": {"amazon-bedrock": {"options": {"profile": "bedrock"}},
+                                "helmcode": {"options": {"apiKey": "k"}}}},
+                  open(f"{self.t}/oc.json", "w"))
+        self.env = {"PATH": f"{self.t}/bin:" + os.environ["PATH"], "OPENCODE_CONFIG": f"{self.t}/oc.json",
+                    "HOME": self.t, "FAKE_SEEN": f"{self.t}/seen", "OBS_USER": "tester",
+                    "ENABLER_MODE": "functional", "ENABLER_RESULTS": f"{self.t}/rf"}
+        self.old = dict(os.environ)
+        os.environ.update(self.env)
+        self.X = load(os.path.join(HERE, "host", "extreview.py"), "extreview", self.env)
+
+    def tearDown(self):
+        os.environ.clear()
+        os.environ.update(self.old)
+        shutil.rmtree(self.t)
+
+    def reply(self, text):
+        open(f"{self.t}/reply", "w").write(text)
+
+    def test_run_review_isolated_and_priced(self):
+        self.reply('Looks fine. {"verdict": "approve", "findings": []}')
+        rdir, snap = f"{self.t}/rf/pkg", f"{self.t}/snap"
+        os.makedirs(snap)
+        obj, _ = self.X.run_review(rdir, snap, "audit3", "audit1", "PROMPT", "verdict")
+        self.assertEqual(obj["verdict"], "approve")
+        self.assertTrue(os.path.exists(f"{rdir}/agent-logs/001-audit3-audit1-auditor.jsonl"))
+        self.assertEqual(json.load(open(f"{rdir}/state.json"))["models"]["auditor"], self.X.MODEL)
+        self.assertEqual(self.X.cost_of(rdir, "audit3")["usd"], 0.25)
+        seen = open(f"{self.t}/seen").read()
+        self.assertTrue(seen.startswith("run --agent auditor"))
+        self.assertIn("no shell", seen)
+
+    def test_no_verdict(self):
+        self.reply("I could not decide.")
+        os.makedirs(f"{self.t}/snap")
+        obj, _ = self.X.run_review(f"{self.t}/rf/p", f"{self.t}/snap", "audit1", "audit1", "P", "verdict")
+        self.assertIn("_error", obj)
+
+    def test_checklist_is_the_mode_review_without_commands(self):
+        snap = f"{self.t}/snap"
+        os.makedirs(f"{snap}/pkg/factory")
+        txt = self.X.checklist(snap, "pkg", "factory", 1, "ctx")
+        self.assertIn("installed-tests enabler", txt)
+        self.assertIn("End your reply with this JSON object", txt)
+        self.assertNotIn("bash heredoc, as JSON", txt)
+        self.assertIn(f"{snap}/pkg/factory/report.json", txt)
+
+    def test_audit_flow(self):
+        rdir = f"{self.t}/rf/libx"
+        os.makedirs(f"{rdir}/factory/logs")
+        json.dump({"phases": {"factory": {"outcome": "submitted"}}, "agent_calls": 4},
+                  open(f"{rdir}/state.json", "w"))
+        json.dump({"requests": ["https://build.opensuse.org/request/show/5"]},
+                  open(f"{rdir}/factory/report.json", "w"))
+        open(f"{rdir}/factory/logs/runtime-x.log", "w").write("RUNTIME-TEST v1\n" * 10)
+        self.X.live_state = lambda url, dst: (os.makedirs(dst, exist_ok=True) or {"state": "new"})
+        self.reply(json.dumps({"verdict": "changes_requested", "findings": [
+            {"severity": "major", "where": "a", "problem": "b", "fix": "c"}]}))
+        import argparse
+        rc = self.X.audit(argparse.Namespace(package="libx", target="factory",
+                                             url="https://build.opensuse.org/request/show/5"))
+        self.assertEqual(rc, 0)
+        st = json.load(open(f"{rdir}/state.json"))
+        self.assertEqual(st["phases"]["audit1"]["audit_serious"], 1)
+        self.assertEqual(st["phases"]["audit1"]["status"], "running")
+        self.assertTrue(os.path.exists(f"{rdir}/audit1/audit-1.json"))
+        self.assertTrue(os.path.exists(f"{rdir}/learnings-audit1.md"))
+        self.assertTrue(os.path.exists(f"{rdir}/agent-logs/005-audit1-audit1-auditor.jsonl"))
+
+
+class BedrockStaysOutOfContainers(unittest.TestCase):
+    def test_refused(self):
+        t = tempfile.mkdtemp()
+        try:
+            open(f"{t}/c", "w").write(f"OBS_USER=t\nENABLER_DATA={t}\nIBS_API=x\nIBS_GITEA=y\n"
+                                      "IBS_TEA_LOGIN=z\nGIT_NAME=n\nGIT_EMAIL=e\n"
+                                      "WORKER_MODEL=helmcode/deepseek-v4-flash\n"
+                                      "REVIEWER_MODEL=amazon-bedrock/eu.anthropic.claude-opus-5-5\n")
+            x = subprocess.run(["bash", "-c", "source host/common.sh; echo loaded"], cwd=HERE,
+                               env=dict(BASE, ENABLER_CONF=f"{t}/c", HOME=t),
+                               capture_output=True, text=True)
+            self.assertEqual(x.returncode, 2, x.stdout + x.stderr)
+            self.assertIn("Bedrock", x.stderr)
+            x = subprocess.run(["bash", "-c", "source host/common.sh; echo loaded $AUDIT_MODEL"],
+                               cwd=HERE, env=dict(BASE, ENABLER_CONF=f"{t}/c", HOME=t,
+                                                  REVIEWER_MODEL="helmcode/deepseek-v4-flash"),
+                               capture_output=True, text=True)
+            self.assertIn("loaded amazon-bedrock/eu.anthropic.claude-opus-5-5", x.stdout, x.stderr)
+        finally:
+            shutil.rmtree(t)
 
 
 if __name__ == "__main__":

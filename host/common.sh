@@ -27,7 +27,8 @@ if [ ! -r "$conf" ]; then
 fi
 # Variables set in the environment win over enabler.conf for these.
 _override=(SHADOW_REVIEWERS WORKER_MODEL REVIEWER_MODEL MODEL_LIMITS SHADOW_MAX_STEPS BUILD_WAIT_HOURS TARGET_GRACE_HOURS BUILD_CHURN_LIMIT BUILD_SLOTS KEEP_BUILD_ROOT ENABLER_MODE
-           AUDIT_MODEL CURATOR_MODEL REPLY_POST AUTO_LEARN MAX_AUTO_LESSONS AUDIT_FIX AUDIT_CONFIRM)
+           AUDIT_MODEL CURATOR_MODEL REPLY_POST AUTO_LEARN MAX_AUTO_LESSONS AUDIT_FIX AUDIT_CONFIRM
+           ALLOW_BEDROCK_IN_CONTAINER)
 declare -A _env
 for v in "${_override[@]}"; do [ -n "${!v+x}" ] && _env[$v]=${!v}; done
 set -a
@@ -49,13 +50,27 @@ ENV_ARGS=(-e OBS_USER="$OBS_USER" -e GIT_NAME="$GIT_NAME" -e GIT_EMAIL="$GIT_EMA
           -e BUILD_CHURN_LIMIT="${BUILD_CHURN_LIMIT:-3}" -e BUILD_SLOTS="${BUILD_SLOTS:-2}"
           -e SHADOW_MAX_STEPS="${SHADOW_MAX_STEPS:-120}" -e REVIEWER_MAX_STEPS="${REVIEWER_MAX_STEPS:-200}"
           -e AWS_REGION="${AWS_REGION:-eu-central-1}")
-# Models and switches of the tasks (self-review, audit, respond, curate).
+# Models and switches of the tasks. AUDIT_MODEL is the external reviewer
+# (self-review, audits): it runs on the host (host/extreview.py), never in
+# a container. The container roles run on the container models.
 AUDIT_MODEL=${AUDIT_MODEL:-amazon-bedrock/eu.anthropic.claude-opus-5-5}
 CURATOR_MODEL=${CURATOR_MODEL:-$REVIEWER_MODEL}
-ENV_ARGS+=(-e AUDIT_MODEL="$AUDIT_MODEL" -e CURATOR_MODEL="$CURATOR_MODEL"
-           -e REPLY_POST="${REPLY_POST:-0}" -e MAX_AUTO_LESSONS="${MAX_AUTO_LESSONS:-60}"
-           -e AUDIT_FIX="${AUDIT_FIX:-1}" -e AUDIT_CONFIRM="${AUDIT_CONFIRM:-1}"
-           -e AUDIT_MAX_STEPS="${AUDIT_MAX_STEPS:-250}")
+export AUDIT_MODEL
+ENV_ARGS+=(-e CURATOR_MODEL="$CURATOR_MODEL"
+           -e REPLY_POST="${REPLY_POST:-0}" -e MAX_AUTO_LESSONS="${MAX_AUTO_LESSONS:-60}")
+# Bedrock credentials do not work reliably inside the containers; the
+# container roles must use another provider (ALLOW_BEDROCK_IN_CONTAINER=1
+# overrides).
+for _m in "$WORKER_MODEL" "$REVIEWER_MODEL" "$CURATOR_MODEL" ${SHADOW_REVIEWERS//,/ }; do
+  case $_m in amazon-bedrock/*)
+    if [ "${ALLOW_BEDROCK_IN_CONTAINER:-0}" != 1 ]; then
+      echo "container model $_m is a Bedrock model; use e.g. helmcode/deepseek-v4-flash" >&2
+      echo "(Opus runs only in the external reviews on the host: AUDIT_MODEL)" >&2
+      exit 2
+    fi ;;
+  esac
+done
+unset _m
 
 # --- mode ---------------------------------------------------------------
 ENABLER_MODE=${_mode_flag:-${ENABLER_MODE:-unit}}
@@ -156,7 +171,8 @@ PY
 # A detached task container for one package (audit, respond): the claim is
 # the container name; on exit its log is kept, the container and its work
 # volume are removed and the learnings are curated.
-#   start_task KIND PKG ARGS...   (KIND: a=audit, r=respond)
+#   start_task KIND PKG ARGS...   (KIND: a=audit revise, r=respond)
+# TASK_AFTER: a command run on the host after the container exited.
 start_task() {
   local kind=$1 pkg=$2; shift 2
   local name="$CPREFIX$kind-${pkg//[^A-Za-z0-9_.-]/_}" vol="$CPREFIX$kind-work-${pkg//[^A-Za-z0-9_.-]/_}"
@@ -186,6 +202,7 @@ start_task() {
     podman logs '$name' > '$RESULTS/$pkg/task-$kind-\$(date +%Y%m%dT%H%M%S).log' 2>&1 || true
     podman rm '$name' >/dev/null 2>&1 || true
     podman volume rm '$vol' >/dev/null 2>&1 || true
+    ${TASK_AFTER:-true}
     '$here/host/learn.sh' --mode '$ENABLER_MODE' '$pkg' || true" >> "$RESULTS/sync.log" 2>&1 &
   echo "started $name  (podman logs -f $name)"
 }
