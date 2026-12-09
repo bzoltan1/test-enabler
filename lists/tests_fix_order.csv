@@ -1,0 +1,381 @@
+package,priority_rank,sles,sles_versions,bug_suse,bug_fixed,bug_sec,oqa_class,how,effort,confidence,proposed_invocation,needs
+tiff,1,1,"15-SP7,16.0,16.1",319,244,316,mentioned,cmake-option,medium,medium,ctest --test-dir /usr/libexec/tiff-tests,none-known
+openexr,2,1,"15-SP7,16.0,16.1",104,56,104,none,cmake-option,medium,medium,ctest --test-dir /usr/libexec/openexr-tests,extra-build-deps
+ImageMagick,3,1,"15-SP7,16.0,16.1",968,648,959,functional,perl-tests,medium,medium,prove -r /usr/libexec/ImageMagick-tests/t,"display,extra-build-deps"
+SDL2,4,1,"15-SP7,16.0",28,27,28,none,cmake-option,medium,medium,gnome-desktop-testing-runner SDL2 (SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy for headless),"display,extra-build-deps"
+libmspack,5,1,"15-SP7,16.0,16.1",21,16,21,none,autotools-check_PROGRAMS,medium,medium,/usr/libexec/libmspack-tests/run,none-known
+libtasn1,6,1,"15-SP7,16.0,16.1",21,16,20,none,custom-script,medium,medium,run tests/*.sh against installed asn1Coding/asn1Decoding,none-known
+gstreamer-plugins-bad,7,1,"15-SP7,16.0,16.1",49,24,48,mentioned,meson-option,medium,medium,/usr/libexec/gstreamer-plugins-bad-tests/run,"network,hardware,systemd"
+postgresql-jdbc,8,1,"15-SP7,16.0,16.1",21,8,21,none,custom-script,medium,medium,,"database,network,extra-build-deps"
+ipset,9,1,"15-SP7,16.0,16.1",19,8,19,none,custom-script,medium,medium,sh /usr/share/ipset/tests/runtest.sh,"root,network"
+librsvg,10,1,"15-SP7,16.0,16.1",16,10,15,none,meson-option,medium,medium,gnome-desktop-testing-runner librsvg-2.0,none-known
+nbd,11,1,"16.0,16.1",35,23,34,mentioned,custom-script,medium,medium,%{_libexecdir}/nbd-tests/run,network
+dbus-1,12,1,"15-SP7,16.0,16.1",37,25,28,mentioned,meson-option,low,high,/usr/libexec/dbus-1/dbus-run-installed-tests (or gnome-desktop-testing-runner dbus),"dbus,systemd"
+zstd,13,1,"15-SP7,16.0,16.1",47,4,45,mentioned,custom-script,medium,medium,/usr/libexec/zstd-tests/run cli-tests,none-known
+libevent,14,1,"15-SP7,16.0,16.1",16,4,16,none,autotools-check_PROGRAMS,medium,medium,/usr/libexec/libevent-tests/test.sh,network
+slurm,15,1,15-SP7,29,23,26,mentioned,perl-tests,low,medium,prove -r %{_datadir}/slurm/t,none-known
+gstreamer-plugins-base,16,1,"15-SP7,16.0,16.1",28,20,28,mentioned,meson-option,medium,medium,/usr/libexec/gstreamer-plugins-base-tests/run,"hardware,systemd"
+mysql-connector-java,17,1,"16.0,16.1",12,9,10,none,custom-script,medium,medium,,"database,extra-build-deps"
+liblouis,18,1,"15-SP7,16.0,16.1",24,23,23,mentioned,custom-script,medium,medium,/usr/libexec/liblouis-tests/run,none-known
+oniguruma,19,1,"15-SP7,16.0,16.1",11,7,11,none,cmake-option,low,high,ctest --test-dir %{_libexecdir}/oniguruma-tests,none-known
+libtpms,20,1,"15-SP7,16.0,16.1",10,9,10,none,autotools-check_PROGRAMS,medium,medium,/usr/libexec/libtpms-tests/run,none-known
+libical,21,1,"15-SP7,16.0,16.1",11,8,9,none,cmake-option,medium,medium,ctest --test-dir /usr/libexec/libical-tests,none-known
+libopenmpt,22,1,"15-SP7,16.0,16.1",9,8,9,none,autotools-check_PROGRAMS,medium,medium,libopenmpttest,none-known
+libidn,23,1,"15-SP7,16.0,16.1",10,7,9,none,autotools-check_PROGRAMS,medium,medium,/usr/libexec/libidn-tests/run,none-known
+libcryptopp,24,1,15-SP7,9,7,9,none,custom-script,medium,medium,cryptest v; cryptest tv all (from the data directory),none-known
+graphviz,25,1,"15-SP7,16.0,16.1",10,8,7,none,python-tests,medium,medium,pytest /usr/share/graphviz/tests,none-known
+taglib,26,1,"15-SP7,16.0,16.1",8,7,8,none,cmake-option,medium,medium,ctest --test-dir /usr/libexec/taglib-tests,extra-build-deps
+fmt,27,1,"15-SP7,16.0,16.1",21,8,21,mentioned,cmake-option,medium,medium,ctest --test-dir /usr/libexec/fmt-tests,none-known
+libgphoto2,28,1,"15-SP7,16.0,16.1",12,0,11,none,custom-script,medium,medium,/usr/libexec/libgphoto2-tests/installcheck,"hardware,systemd"
+gvfs,29,1,"15-SP7,16.0,16.1",17,15,15,mentioned,meson-option,low,high,gnome-desktop-testing-runner gvfs,"dbus,network,systemd"
+iptables,30,1,"15-SP7,16.0,16.1",22,12,13,mentioned,custom-script,medium,medium,sh /usr/share/iptables/tests/shell/run-tests.sh,"root,network,extra-build-deps"
+libuv,31,1,"15-SP7,16.0,16.1",7,5,6,none,cmake-option,medium,medium,ctest --test-dir /usr/libexec/libuv-tests,network
+gstreamer-devtools,32,1,"16.0,16.1",8,3,8,none,custom-script,medium,medium,gst-validate-launcher %{_datadir}/gstreamer-devtools-tests/launcher_tests,none-known
+pixman,33,1,"15-SP7,16.0,16.1",6,5,6,none,meson-option,medium,medium,meson test,none-known
+opus,34,1,"15-SP7,16.0,16.1",7,3,7,none,autotools-check_PROGRAMS,medium,medium,%{_libexecdir}/opus-tests/run,none-known
+nfs-utils,35,1,"15-SP7,16.0,16.1",17,9,11,mentioned,custom-script,medium,medium,/usr/libexec/nfs-utils-tests/run,root
+accountsservice,36,1,"15-SP7,16.0,16.1",15,4,15,mentioned,custom-script,medium,medium,/usr/libexec/accountsservice-tests/run,"dbus,systemd,root"
+devscripts,37,1,15-SP7,6,3,6,none,custom-script,medium,medium,/usr/libexec/devscripts-tests/run,"network,extra-build-deps"
+fail2ban,38,1,15-SP7,6,3,6,none,move-files,low,medium,fail2ban-testcases --no-network,none-known
+xdg-desktop-portal,39,1,"15-SP7,16.0,16.1",7,3,6,none,meson-option,medium,medium,gnome-desktop-testing-runner xdg-desktop-portal,"dbus,systemd,extra-build-deps"
+fontconfig,40,1,"15-SP7,16.0,16.1",17,13,2,mentioned,meson-option,medium,medium,pytest /usr/libexec/fontconfig-tests,extra-build-deps
+capstone,41,1,"15-SP7,16.0,16.1",7,0,7,none,cmake-option,medium,medium,ctest --test-dir /usr/libexec/capstone-tests,none-known
+podman,42,1,"15-SP7,16.0,16.1",173,29,154,functional,custom-script,medium,high,bats %{_datadir}/podman/test/system,"root,containers,network,systemd,extra-build-deps"
+libtheora,43,1,"15-SP7,16.0,16.1",5,3,4,none,autotools-check_PROGRAMS,medium,medium,/usr/libexec/libtheora-tests/run,none-known
+hivex,44,1,"15-SP7,16.0,16.1",4,3,4,none,perl-tests,medium,medium,/usr/libexec/hivex/test,none-known
+libinput,45,1,"15-SP7,16.0,16.1",4,3,4,none,meson-option,low,high,/usr/libexec/libinput/libinput-test-suite,"root,systemd"
+pam,46,1,"15-SP7,16.0,16.1",133,83,94,functional,custom-script,medium,medium,%{_libexecdir}/pam-tests/run,none-known
+oath-toolkit,47,1,"15-SP7,16.0,16.1",4,3,3,none,custom-script,medium,medium,%{_libexecdir}/oath-toolkit-tests/run,root
+libgexiv2,48,1,"15-SP7,16.0,16.1",3,3,3,none,meson-option,medium,medium,/usr/libexec/libgexiv2-tests/run,extra-build-deps
+libidn2,49,1,"15-SP7,16.0,16.1",3,3,3,none,autotools-check_PROGRAMS,medium,medium,/usr/libexec/libidn2-tests/run,none-known
+libeconf,50,1,"15-SP7,16.0,16.1",3,1,3,none,cmake-option,medium,medium,/usr/libexec/libeconf-tests/run,extra-build-deps
+rpmlint,51,1,15-SP7,7,5,6,mentioned,python-tests,medium,medium,pytest /usr/share/rpmlint/test,none-known
+libvorbis,52,1,"15-SP7,16.0,16.1",16,9,15,smoke,autotools-check_PROGRAMS,medium,medium,/usr/libexec/libvorbis-tests/run,none-known
+libmodulemd,53,1,"15-SP7,16.0,16.1",4,1,3,none,meson-option,medium,high,meson test (suite built with -Dtest_installed_lib=true against installed lib),none-known
+flatpak-builder,54,1,15-SP7,3,1,3,none,meson-option,low,high,gnome-desktop-testing-runner flatpak-builder,extra-build-deps
+libjansson,55,1,"15-SP7,16.0,16.1",3,3,1,none,autotools-check_PROGRAMS,medium,medium,/usr/libexec/libjansson-tests/run-suites,none-known
+zchunk,56,1,"15-SP7,16.0,16.1",3,2,2,none,meson-option,medium,medium,meson test,none-known
+parted,57,1,"15-SP7,16.0,16.1",9,6,2,mentioned,custom-script,medium,medium,/usr/libexec/parted-tests/run,root
+gnome-autoar,58,1,"15-SP7,16.0,16.1",2,2,2,none,meson-option,medium,medium,/usr/libexec/gnome-autoar-tests/run,none-known
+libavif,59,1,"15-SP7,16.0,16.1",2,2,2,none,cmake-option,medium,medium,/usr/libexec/libavif-tests/run,extra-build-deps
+libbsd,60,1,"15-SP7,16.0,16.1",2,2,2,none,autotools-check_PROGRAMS,medium,medium,/usr/libexec/libbsd-tests/run,none-known
+protobuf-c,61,1,"15-SP7,16.0,16.1",2,2,2,none,custom-script,medium,medium,/usr/libexec/protobuf-c-tests/run,extra-build-deps
+pgvector,62,1,"15-SP7,16.0,16.1",3,0,3,none,custom-script,medium,medium,/usr/libexec/pgvector-tests/run,database
+buildah,63,1,"15-SP7,16.0,16.1",76,18,71,functional,custom-script,medium,high,bats %{_datadir}/buildah/test/system,"root,containers,network,extra-build-deps"
+libkcapi,64,1,"15-SP7,16.0,16.1",3,0,3,none,move-files,low,medium,run the test scripts in /usr/libexec/libkcapi (kcapi test helper plus *.sh),extra-build-deps
+file,65,1,"15-SP7,16.0,16.1",1075,786,758,mentioned,autotools-check_PROGRAMS,medium,medium,/usr/libexec/file-tests/run,none-known
+perl,66,1,"15-SP7,16.0,16.1",319,154,270,mentioned,custom-script,medium,medium,Fedora perl-tests wrapper (not in digest); runs prove over the installed t/ tree,extra-build-deps
+pv,67,1,"15-SP7,16.0,16.1",61,47,54,mentioned,custom-script,medium,medium,/usr/libexec/pv-tests/run,none-known
+gc,68,1,"15-SP7,16.0,16.1",53,25,50,mentioned,autotools-check_PROGRAMS,medium,medium,ctest --test-dir /usr/libexec/gc-tests,none-known
+lz4,69,1,"15-SP7,16.0,16.1",23,6,22,mentioned,custom-script,medium,medium,bash tests/cli/test-lz4-*.sh with installed lz4,none-known
+zsh,70,1,"15-SP7,16.0,16.1",21,14,17,mentioned,custom-script,medium,medium,/usr/libexec/zsh-tests/run,none-known
+grep,71,1,"15-SP7,16.0,16.1",11,7,4,mentioned,custom-script,medium,medium,/usr/libexec/grep-tests/run,none-known
+sed,72,1,"15-SP7,16.0,16.1",10,6,5,mentioned,custom-script,medium,medium,/usr/libexec/sed-tests/run,none-known
+gettext-runtime,73,1,"15-SP7,16.0,16.1",5,1,5,mentioned,custom-script,medium,medium,/usr/libexec/gettext-runtime-tests/run,extra-build-deps
+nvme-cli,74,1,"15-SP7,16.0,16.1",7,6,0,mentioned,python-tests,medium,medium,cd /usr/libexec/nvme-cli-tests && pytest (set the controller/namespace device for e2e),"hardware,root,extra-build-deps"
+enchant,75,1,"15-SP7,16.0,16.1",2,2,1,none,custom-script,medium,medium,/usr/libexec/enchant-tests/run,"dbus,extra-build-deps"
+libcap-ng,76,1,"15-SP7,16.0,16.1",2,2,1,none,autotools-check_PROGRAMS,medium,medium,%{_libexecdir}/libcap-ng-tests/lib_test,none-known
+opencc,77,1,"15-SP7,16.0,16.1",2,1,2,none,custom-script,medium,medium,/usr/libexec/opencc-tests/run,none-known
+re2c,78,1,"15-SP7,16.0,16.1",2,1,2,none,custom-script,medium,medium,/usr/libexec/re2c-tests/run,none-known
+gtksourceview,79,1,15-SP7,3,2,0,none,autotools-option,low,medium,gnome-desktop-testing-runner gtksourceview,display
+radvd,80,1,"15-SP7,16.0,16.1",4,4,3,mentioned,custom-script,medium,medium,/usr/libexec/radvd-tests/run,extra-build-deps
+aardvark-dns,81,1,"15-SP7,16.0,16.1",5,1,5,mentioned,custom-script,medium,high,bats %{_datadir}/aardvark-dns/test,"root,network,containers,extra-build-deps"
+rtkit,82,1,"15-SP7,16.0,16.1",3,3,3,mentioned,meson-option,low,medium,gnome-desktop-testing-runner rtkit,"dbus,systemd"
+tpm2.0-tools,83,1,"15-SP7,16.0,16.1",3,3,3,mentioned,custom-script,medium,medium,/usr/libexec/tpm2-tools-tests/run,"hardware,dbus"
+gd,84,1,"15-SP7,16.0,16.1",40,32,38,functional,autotools-check_PROGRAMS,medium,medium,/usr/libexec/gd-tests/run,none-known
+transfig,85,0,,31,27,31,none,custom-script,medium,medium,/usr/libexec/transfig-tests/testsuite,none-known
+mariadb-connector-c,86,1,"15-SP7,16.0,16.1",2,0,2,none,cmake-option,medium,medium,cd /usr/share/mariadb-connector-c && ctest (needs running MariaDB with database 'test'),"database,network,extra-build-deps"
+xmlto,87,1,15-SP7,2,2,0,none,custom-script,medium,medium,/usr/libexec/xmlto-tests/run,none-known
+flatpak,88,1,"15-SP7,16.0,16.1",50,20,44,functional,meson-option,low,high,gnome-desktop-testing-runner flatpak,"dbus,systemd,extra-build-deps"
+munge,89,1,15-SP7,4,2,3,mentioned,custom-script,medium,medium,%{_libexecdir}/munge-tests/sharness.sh,"root,extra-build-deps"
+libcgroup,90,1,15-SP7,1,1,1,none,python-tests,medium,medium,pytest /usr/libexec/libcgroup-tests/ftests,"root,systemd"
+libsamplerate,91,1,"15-SP7,16.0,16.1",1,1,1,none,autotools-check_PROGRAMS,medium,medium,cd tests && ctest,none-known
+libunwind,92,1,"15-SP7,16.0,16.1",1,1,1,none,autotools-check_PROGRAMS,medium,medium,run the test programs in /usr/libexec/libunwind (test-runner generated from tests/test-runner.in),none-known
+pkgconf,93,1,"16.0,16.1",1,1,1,none,custom-script,medium,medium,%{_libexecdir}/pkgconf-tests/run,extra-build-deps
+dosfstools,94,1,"15-SP7,16.0,16.1",3,2,2,mentioned,custom-script,medium,medium,%{_libexecdir}/dosfstools-tests/run,none-known
+virt-manager,95,1,"15-SP7,16.0,16.1",4,2,1,mentioned,python-tests,medium,medium,pytest /usr/libexec/virt-manager-tests/tests,"display,extra-build-deps"
+cracklib,96,1,"15-SP7,16.0,16.1",3,3,1,mentioned,custom-script,low,medium,/usr/libexec/cracklib-tests/run,none-known
+rrdtool,97,1,"15-SP7,16.0,16.1",3,1,2,mentioned,custom-script,medium,medium,/usr/libexec/rrdtool-tests/run,none-known
+clutter,98,1,15-SP7,2,2,2,mentioned,autotools-option,low,high,gnome-desktop-testing-runner clutter,"display,extra-build-deps"
+colord,99,1,"15-SP7,16.0,16.1",2,2,2,mentioned,meson-option,low,high,gnome-desktop-testing-runner colord,"dbus,systemd"
+gimp,100,0,,144,81,117,smoke,move-files,low,medium,,"display,dbus"
+tcpdump,101,1,"15-SP7,16.0,16.1",28,21,26,functional,custom-script,medium,medium,/usr/libexec/tcpdump-tests/TESTrun,none-known
+adcli,102,1,"15-SP7,16.0,16.1",3,2,1,mentioned,python-tests,medium,medium,pytest /usr/libexec/adcli-tests,network
+gnome-desktop,103,1,"15-SP7,16.0,16.1",3,2,1,mentioned,meson-option,low,high,gnome-desktop-testing-runner gnome-desktop,display
+libconfuse,104,1,"16.0,16.1",1,0,1,none,autotools-check_PROGRAMS,medium,medium,/usr/libexec/libconfuse-tests/run,none-known
+libostree,105,1,"15-SP7,16.0,16.1",1,0,1,none,autotools-option,low,high,gnome-desktop-testing-runner libostree/,systemd
+exif,106,0,,48,41,47,mentioned,custom-script,low,medium,%{_libexecdir}/exif-tests/run,none-known
+AppStream,107,1,"15-SP7,16.0,16.1",3,1,2,mentioned,move-files,low,medium,gnome-desktop-testing-runner AppStream,none-known
+xfig,108,0,,20,18,16,none,custom-script,medium,medium,testsuite AUTOTEST_PATH=/usr/bin,display
+valkey,109,1,"15-SP7,16.0,16.1",26,16,25,functional,custom-script,medium,medium,/usr/libexec/valkey-tests/runtest,"network,extra-build-deps"
+exfatprogs,110,1,"15-SP7,16.0,16.1",2,2,1,mentioned,custom-script,medium,medium,/usr/libexec/exfatprogs-tests/test_fsck.sh,none-known
+gssproxy,111,1,15-SP7,2,1,2,mentioned,custom-script,medium,medium,python3 %{_libexecdir}/gssproxy-tests/runtests.py,systemd
+inih,112,1,"15-SP7,16.0,16.1",1,0,1,none,custom-script,low,medium,/usr/libexec/inih-tests/run,none-known
+qatlib,113,1,"15-SP7,16.0,16.1",1,0,1,none,move-files,low,medium,cpa_sample_code,hardware
+qrencode,114,1,"15-SP7,16.0,16.1",1,0,1,none,autotools-check_PROGRAMS,medium,medium,/usr/libexec/qrencode-tests/run,none-known
+rhash,115,1,"15-SP7,16.0,16.1",1,0,1,none,custom-script,medium,medium,/usr/libexec/rhash-tests/run,extra-build-deps
+zbar,116,1,"15-SP7,16.0,16.1",5,2,5,smoke,meson-option,medium,medium,xvfb-run -a meson test,display
+libjpeg-turbo,117,1,"15-SP7,16.0,16.1",19,13,19,functional,cmake-option,medium,medium,/usr/libexec/libjpeg-turbo-tests/run,none-known
+mutter,118,1,"15-SP7,16.0,16.1",2,1,1,mentioned,meson-option,medium,high,gnome-desktop-testing-runner mutter-<api>,"display,dbus,systemd,extra-build-deps"
+open-vm-tools,119,1,"15-SP7,16.0,16.1",18,12,16,functional,move-files,low,high,vmware-vgauth-smoketest,"hardware,root"
+gtk3,120,1,"15-SP7,16.0,16.1",3,3,2,smoke,meson-option,low,high,gnome-desktop-testing-runner gtk+-3.0,display
+nagios,121,0,,29,22,26,mentioned,perl-tests,medium,medium,prove -r /usr/libexec/nagios-tests/t,none-known
+libosinfo,122,1,"15-SP7,16.0,16.1",1,1,1,mentioned,meson-option,medium,medium,/usr/libexec/libosinfo-tests/run,none-known
+libseccomp,123,1,"15-SP7,16.0,16.1",1,1,1,mentioned,autotools-check_PROGRAMS,medium,medium,make check (C regression + python tests),extra-build-deps
+gdbm,124,1,"15-SP7,16.0,16.1",1,0,0,none,custom-script,medium,medium,/usr/libexec/gdbm-tests/run,none-known
+SDL2_image,125,0,,11,10,11,none,autotools-option,low,high,gnome-desktop-testing-runner SDL2_image,none-known
+eog,126,1,15-SP7,4,1,3,smoke,meson-option,medium,high,gnome-desktop-testing-runner eog,"display,dbus,extra-build-deps"
+rcs,127,1,"15-SP7,16.0,16.1",2,0,1,mentioned,custom-script,medium,medium,/usr/libexec/rcs-tests/run,none-known
+stunnel,128,1,"15-SP7,16.0,16.1",20,10,10,functional,custom-script,medium,medium,python3 /usr/libexec/stunnel-tests/maketest.py,network
+mdadm,129,1,"15-SP7,16.0,16.1",19,15,3,functional,custom-script,medium,medium,mdadm-testsuite,"root,hardware,systemd"
+upower,130,1,"15-SP7,16.0,16.1",1,0,1,mentioned,meson-option,low,high,gnome-desktop-testing-runner upower,"dbus,systemd,extra-build-deps"
+ndctl,131,1,"15-SP7,16.0,16.1",4,2,0,smoke,meson-option,medium,medium,ndctl test,"root,hardware"
+dracut,132,1,"15-SP7,16.0,16.1",16,7,7,functional,other,medium,medium,cd /usr/lib/dracut/test && make check (or TESTS=NN make check),"root,systemd,hardware,network,extra-build-deps"
+dbus-broker,133,1,"16.0,16.1",1,0,1,mentioned,meson-option,low,medium,run the test executables in /usr/lib/dbus-broker/tests/ (no runner shown in digest),"dbus,systemd"
+tnef,134,0,,7,6,7,none,custom-script,medium,medium,/usr/libexec/tnef-tests/run,none-known
+pacemaker,135,0,,22,16,10,mentioned,move-files,medium,medium,/usr/share/pacemaker/tests/cts/cts-regression -V scheduler cli,"dbus,systemd"
+potrace,136,0,,7,5,7,none,autotools-check_PROGRAMS,medium,medium,/usr/libexec/potrace-tests/run,none-known
+lxc,137,0,,16,10,16,mentioned,meson-option,low,medium,run the installed lxc-test-* programs as root,"root,containers,systemd"
+pax-utils,138,0,,6,6,6,none,meson-option,low,medium,cd /usr/share/pax-utils/tests && ./dotest,none-known
+scrub,139,0,,19,5,17,mentioned,custom-script,medium,medium,/usr/libexec/scrub-tests/run,extra-build-deps
+swtpm,140,1,"15-SP7,16.0,16.1",8,6,5,functional,autotools-option,medium,high,cd /usr/libexec/installed-tests/swtpm && ./installed-runner.sh,systemd
+netavark,141,1,"15-SP7,16.0,16.1",8,3,6,functional,custom-script,medium,high,bats %{_datadir}/netavark/test,"root,network,containers,extra-build-deps"
+sox,142,0,,14,14,14,none,custom-script,medium,medium,/usr/libexec/sox-tests/run,none-known
+yq,143,0,,11,7,11,mentioned,custom-script,medium,medium,/usr/share/yq/tests/acceptance_tests wrapper,none-known
+SDL3,144,1,16.1,0,0,0,none,cmake-option,low,medium,gnome-desktop-testing-runner SDL3 (SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy for headless),"display,extra-build-deps"
+SVT-AV1,145,1,"15-SP7,16.0,16.1",0,0,0,none,cmake-option,medium,medium,ctest --test-dir /usr/libexec/SVT-AV1-tests,extra-build-deps
+appstream-glib,146,1,"15-SP7,16.0,16.1",0,0,0,none,move-files,low,medium,gnome-desktop-testing-runner appstream-glib,none-known
+cogl,147,1,15-SP7,0,0,0,none,autotools-option,low,high,gnome-desktop-testing-runner cogl,"display,gpu"
+dejagnu,148,1,"15-SP7,16.0,16.1",0,0,0,none,custom-script,medium,medium,runtest --tool <tool>,extra-build-deps
+fstrm,149,1,"15-SP7,16.0,16.1",0,0,0,none,autotools-check_PROGRAMS,medium,medium,cd /usr/libexec/fstrm-tests && ./test_control,network
+gengetopt,150,1,"16.0,16.1",0,0,0,none,custom-script,medium,medium,cd /usr/libexec/gengetopt-tests && ./test_all_opts.sh,none-known
+glibmm2,151,1,"15-SP7,16.0,16.1",0,0,0,none,autotools-check_PROGRAMS,medium,medium,/usr/libexec/glibmm2-tests/glibmm_base64/test,none-known
+glibmm2_4,152,1,"15-SP7,16.0,16.1",0,0,0,none,autotools-check_PROGRAMS,medium,medium,/usr/libexec/glibmm2_4-tests/glibmm_btree/test,none-known
+glm,153,1,"15-SP7,16.0,16.1",0,0,0,none,cmake-option,low,medium,/usr/libexec/glm-tests/run,extra-build-deps
+gssdp,154,1,"15-SP7,16.0,16.1",0,0,0,none,custom-script,medium,medium,/usr/libexec/gssdp-tests/run,none-known
+highway,155,1,"16.0,16.1",0,0,0,none,cmake-option,low,medium,ctest --test-dir /usr/libexec/highway-tests,extra-build-deps
+ibus-anthy,156,1,"15-SP7,16.0,16.1",0,0,0,none,autotools-option,low,medium,gnome-desktop-testing-runner ibus-anthy,"display,dbus"
+ibus-table,157,1,"15-SP7,16.0,16.1",0,0,0,none,autotools-option,low,high,gnome-desktop-testing-runner ibus-table,"display,dbus"
+inotify-tools,158,1,"15-SP7,16.1",0,0,0,none,custom-script,medium,medium,/usr/libexec/inotify-tools-tests/run,root
+jdupes,159,1,"16.0,16.1",0,0,0,none,custom-script,low,medium,sh /usr/share/jdupes/tests/test.sh,none-known
+jsoncpp,160,1,"15-SP7,16.0,16.1",0,0,0,none,cmake-option,medium,medium,/usr/libexec/jsoncpp-tests/run,none-known
+libcbor,161,1,"15-SP7,16.0,16.1",0,0,0,none,cmake-option,medium,medium,/usr/libexec/libcbor-tests/run,extra-build-deps
+libcdio-paranoia,162,1,"15-SP7,16.0,16.1",0,0,0,none,autotools-check_PROGRAMS,medium,medium,%{_libexecdir}/libcdio-paranoia-tests/check_paranoia.sh,none-known
+libcloudproviders,163,1,"15-SP7,16.0,16.1",0,0,0,none,meson-option,low,high,gnome-desktop-testing-runner libcloudproviders,"dbus,systemd"
+libdatrie,164,1,"15-SP7,16.0,16.1",0,0,0,none,autotools-check_PROGRAMS,medium,medium,/usr/libexec/libdatrie-tests/run,none-known
+libdeflate,165,1,"16.0,16.1",0,0,0,none,cmake-option,medium,medium,/usr/libexec/libdeflate-tests/run,none-known
+libdrm,166,1,"15-SP7,16.0,16.1",0,0,0,none,move-files,low,medium,modetest / drmdevice against a DRM device (no pass/fail runner),"hardware,gpu,display"
+libgit2-glib,167,1,15-SP7,0,0,0,none,custom-script,medium,medium,/usr/libexec/libgit2-glib-tests/run,none-known
+libglade2,168,1,15-SP7,0,0,0,none,autotools-check_PROGRAMS,medium,medium,xvfb-run /usr/libexec/libglade2-tests/run,display
+libkdumpfile,169,1,"15-SP7,16.0,16.1",0,0,0,none,autotools-check_PROGRAMS,medium,medium,/usr/libexec/libkdumpfile-tests/run,none-known
+liblognorm,170,1,"15-SP7,16.0,16.1",0,0,0,none,custom-script,medium,medium,/usr/libexec/liblognorm-tests/run,none-known
+libmaxminddb,171,1,"15-SP7,16.0,16.1",0,0,0,none,autotools-check_PROGRAMS,medium,medium,/usr/libexec/libmaxminddb-tests/run,none-known
+libnftnl,172,1,"15-SP7,16.0,16.1",0,0,0,none,autotools-check_PROGRAMS,medium,medium,/usr/libexec/libnftnl-tests/run,none-known
+liboauth,173,1,15-SP7,0,0,0,none,autotools-check_PROGRAMS,medium,medium,/usr/libexec/liboauth-tests/run,none-known
+libpipeline,174,1,"15-SP7,16.0,16.1",0,0,0,none,autotools-check_PROGRAMS,medium,medium,/usr/libexec/libpipeline-tests/run,extra-build-deps
+libportal,175,1,"15-SP7,16.0,16.1",0,0,0,none,meson-option,medium,medium,/usr/libexec/libportal-tests/run,"dbus,display"
+libpsl,176,1,"15-SP7,16.0,16.1",0,0,0,none,autotools-check_PROGRAMS,medium,medium,/usr/libexec/libpsl-tests/run,none-known
+libqmi,177,1,"15-SP7,16.0,16.1",0,0,0,none,custom-script,medium,medium,/usr/libexec/libqmi-tests/run,none-known
+librtas,178,1,"15-SP7,16.0,16.1",0,0,0,none,autotools-check_PROGRAMS,medium,medium,/usr/libexec/librtas-tests/run,"hardware,extra-build-deps"
+libsigc++2,179,1,"15-SP7,16.0,16.1",0,0,0,none,autotools-check_PROGRAMS,medium,medium,/usr/libexec/libsigc++2-tests/run,none-known
+libsigc++3,180,1,"15-SP7,16.0,16.1",0,0,0,none,autotools-check_PROGRAMS,medium,medium,/usr/libexec/libsigc++3-tests/run,none-known
+libsigsegv,181,1,15-SP7,0,0,0,none,other,low,high,cc test-version.c -lsigsegv -o test-version && ./test-version,none-known
+libthai,182,1,"15-SP7,16.0,16.1",0,0,0,none,autotools-check_PROGRAMS,medium,medium,/usr/libexec/libthai-tests/run,none-known
+libunistring,183,1,"15-SP7,16.0,16.1",0,0,0,none,custom-script,medium,medium,"/usr/libexec/libunistring-tests/run (compile install-tests/test-api.c and test-version.c with -lunistring, run)",extra-build-deps
+libvirt-glib,184,1,"15-SP7,16.0,16.1",0,0,0,none,custom-script,medium,medium,/usr/libexec/libvirt-glib-tests/run,none-known
+log4shib,185,1,"15-SP7,16.0,16.1",0,0,0,none,autotools-check_PROGRAMS,medium,medium,/usr/libexec/log4shib-tests/run,none-known
+metis,186,1,"15-SP7,16.0,16.1",0,0,0,none,custom-script,medium,medium,/usr/libexec/metis-tests/run,none-known
+msgraph,187,1,"16.0,16.1",0,0,0,none,custom-script,medium,medium,/usr/libexec/msgraph-tests/run,network
+patchelf,188,1,15-SP7,0,0,0,none,custom-script,medium,medium,%{_libexecdir}/patchelf-tests/run,extra-build-deps
+sdl12_compat,189,1,16.0,0,0,0,none,cmake-option,low,medium,/usr/libexec/sdl12_compat-tests/testver,"display,hardware"
+sdl2-compat,190,1,16.1,0,0,0,none,cmake-option,low,high,/usr/libexec/installed-tests/SDL2_compat/<test>,display
+shaderc,191,1,"15-SP7,16.0,16.1",0,0,0,none,python-tests,medium,medium,/usr/libexec/shaderc-tests/run,none-known
+spirv-headers,192,1,"16.0,16.1",0,0,0,none,cmake-option,low,medium,ctest --test-dir /usr/share/spirv-headers/tests,extra-build-deps
+telepathy-glib,193,1,"15-SP7,16.0",0,0,0,none,autotools-option,medium,high,%{_libexecdir}/installed-tests/telepathy-glib/tools/test-wrapper.sh <test>,dbus
+tinysparql,194,1,"16.0,16.1",0,0,0,none,custom-script,medium,medium,/usr/libexec/tinysparql-tests/run,"dbus,systemd"
+unifdef,195,1,"16.0,16.1",0,0,0,none,custom-script,low,medium,/usr/libexec/unifdef-tests/run,none-known
+virt-what,196,1,"15-SP7,16.0,16.1",0,0,0,none,custom-script,medium,medium,/usr/share/virt-what/tests/test.sh wrapper,none-known
+vulkan-headers,197,1,"15-SP7,16.0,16.1",0,0,0,none,cmake-option,low,medium,ctest,none-known
+vulkan-validationlayers,198,1,15-SP7,0,0,0,none,cmake-option,medium,medium,/usr/libexec/vulkan-validationlayers-tests/vk_layer_validation_tests,extra-build-deps
+conmon,199,1,"15-SP7,16.0,16.1",4,2,4,functional,custom-script,medium,medium,/usr/libexec/conmon-tests/run-tests.sh,"containers,extra-build-deps"
+glycin,200,0,,4,1,4,none,meson-option,medium,medium,meson test,dbus
+fossil,201,0,,3,1,3,none,custom-script,medium,medium,/usr/libexec/fossil-tests/run,extra-build-deps
+nix,202,0,,3,1,3,none,meson-option,low,medium,nix-store-test,none-known
+libproxy,203,0,,5,5,5,mentioned,custom-script,medium,medium,/usr/libexec/libproxy-tests/run,none-known
+git-annex,204,0,,2,2,2,none,other,low,medium,git annex test,"network,dbus,database"
+gphoto,205,0,,3,3,0,none,custom-script,medium,medium,%{_libexecdir}/gphoto-tests/testsuite,none-known
+reuse,206,0,,81,29,79,mentioned,python-tests,medium,medium,pytest /usr/share/reuse/tests,none-known
+retry,207,0,,63,12,54,mentioned,perl-tests,medium,medium,prove -r /usr/share/retry/test,"network,extra-build-deps"
+alsa-utils,208,1,"15-SP7,16.0,16.1",0,0,0,mentioned,custom-script,medium,medium,/usr/libexec/alsa-utils-tests/run,hardware
+ibus-hangul,209,1,"15-SP7,16.0,16.1",0,0,0,mentioned,autotools-option,low,high,gnome-desktop-testing-runner ibus-hangul,"dbus,display"
+keyutils,210,1,"15-SP7,16.0,16.1",0,0,0,mentioned,custom-script,medium,medium,bash /usr/share/keyutils/tests/runtest.sh,root
+libnotify,211,1,"15-SP7,16.0,16.1",0,0,0,mentioned,meson-option,medium,medium,meson test (needs notification daemon on session D-Bus),dbus
+liburing,212,1,"15-SP7,16.0,16.1",0,0,0,mentioned,custom-script,low,medium,/usr/libexec/liburing-tests/run,none-known
+papi,213,1,"15-SP7,16.0,16.1",0,0,0,mentioned,custom-script,medium,medium,/usr/share/papi/run_tests.sh,"hardware,root,extra-build-deps"
+psmisc,214,1,"15-SP7,16.0,16.1",0,0,0,mentioned,custom-script,medium,medium,/usr/libexec/psmisc-tests/runtest,none-known
+psutils,215,1,"15-SP7,16.0,16.1",0,0,0,mentioned,custom-script,medium,high,/usr/libexec/psutils/test,extra-build-deps
+re2,216,1,"15-SP7,16.0,16.1",0,0,0,mentioned,cmake-option,medium,medium,ctest --test-dir /usr/libexec/re2-tests,extra-build-deps
+gfs2-utils,217,0,,6,0,6,mentioned,custom-script,medium,medium,/usr/libexec/gfs2-utils-tests/run,none-known
+aircrack-ng,218,0,,2,1,1,none,custom-script,medium,medium,sh /usr/share/aircrack-ng/test/test-alltools.sh,none-known
+uhd,219,0,,3,2,0,none,cmake-option,medium,medium,ctest --test-dir /usr/lib64/uhd/tests,"hardware,extra-build-deps"
+OpenColorIO,220,0,,2,0,2,none,python-tests,medium,medium,python3 /usr/libexec/OpenColorIO-tests/OpenColorIOTestSuite.py,extra-build-deps
+libextractor,221,0,,2,0,2,none,autotools-check_PROGRAMS,medium,medium,/usr/libexec/libextractor-tests/run,none-known
+llamacpp,222,0,,2,0,2,none,cmake-option,medium,medium,"ctest in the installed test dir, or run test-* binaries directly (many need a downloaded model)","network,extra-build-deps"
+ibus,223,1,"15-SP7,16.0,16.1",2,1,1,functional,autotools-option,medium,medium,gnome-desktop-testing-runner ibus,"dbus,display,systemd"
+karchive,224,0,,1,1,1,none,custom-script,medium,medium,/usr/libexec/karchive-tests/run,extra-build-deps
+spdlog,225,0,,1,1,1,none,cmake-option,medium,medium,ctest --test-dir /usr/libexec/spdlog-tests,"systemd,extra-build-deps"
+telepathy-idle,226,0,,1,1,1,none,custom-script,medium,medium,/usr/libexec/telepathy-idle-tests/run,"dbus,extra-build-deps"
+usbauth,227,0,,1,1,1,none,custom-script,medium,medium,/usr/libexec/usbauth-tests/run,"dbus,systemd"
+monitoring-plugins,228,0,,2,0,1,none,perl-tests,medium,medium,prove -I %{_libexecdir}/monitoring-plugins t/*.t,"network,database,root,systemd"
+YODA,229,0,,1,1,1,mentioned,autotools-check_PROGRAMS,medium,medium,/usr/libexec/YODA-tests/run,extra-build-deps
+nco,230,0,,1,1,1,mentioned,custom-script,medium,medium,/usr/libexec/nco-tests/run,network
+power-profiles-daemon,231,0,,1,1,1,mentioned,python-tests,medium,medium,pytest /usr/libexec/power-profiles-daemon-tests,"dbus,systemd"
+sbd,232,0,,16,11,0,functional,custom-script,low,high,/usr/share/sbd/regressions.sh,"systemd,root"
+2ping,233,0,,0,0,0,none,python-tests,low,medium,python3 -m pytest /usr/lib/python3/site-packages/twoping/tests,none-known
+Catch2,234,0,,0,0,0,none,cmake-option,medium,medium,ctest --test-dir /usr/libexec/Catch2-tests,extra-build-deps
+Coin4,235,0,,0,0,0,none,cmake-option,medium,medium,/usr/libexec/Coin4-tests/run,none-known
+HepMC,236,0,,0,0,0,none,python-tests,medium,medium,pytest /usr/libexec/HepMC-tests/python/test,extra-build-deps
+LHAPDF,237,0,,0,0,0,none,autotools-check_PROGRAMS,medium,medium,make installcheck,none-known
+Rivet,238,0,,0,0,0,none,autotools-check_PROGRAMS,medium,medium,/usr/libexec/Rivet-tests/run,extra-build-deps
+SDL3_image,239,0,,0,0,0,none,cmake-option,low,high,gnome-desktop-testing-runner SDL3_image,none-known
+SDL3_mixer,240,0,,0,0,0,none,cmake-option,low,high,/usr/libexec/installed-tests/SDL3_mixer/testmixer,none-known
+SDL3_net,241,0,,0,0,0,none,move-files,low,medium,/usr/libexec/installed-tests/SDL3_net/<test-binary>,network
+adios2,242,0,,0,0,0,none,cmake-option,medium,medium,python3 -m unittest adios2.test.simple_read_write,extra-build-deps
+afflib,243,0,,0,0,0,none,custom-script,medium,medium,/usr/share/afflib/tests/test_decryption.sh,none-known
+alembic,244,0,,0,0,0,none,cmake-option,medium,medium,/usr/libexec/alembic-tests/run,none-known
+apk-tools,245,0,,0,0,0,none,custom-script,medium,medium,/usr/libexec/apk-tools-tests/run,root
+asymptote,246,0,,0,0,0,none,custom-script,medium,medium,python3 /usr/libexec/asymptote-tests/run_asy_tests.py,hardware
+blogc,247,0,,0,0,0,none,custom-script,medium,medium,/usr/libexec/blogc-tests/run,none-known
+bowtie2,248,0,,0,0,0,none,custom-script,medium,medium,sh /usr/libexec/bowtie2-tests/simple_tests.sh,"network,extra-build-deps"
+cflow,249,0,,0,0,0,none,custom-script,medium,medium,/usr/libexec/cflow-tests/run,none-known
+clBLAS,250,0,,0,0,0,none,cmake-option,medium,medium,ctest --test-dir %{_libexecdir}/clBLAS/tests,"gpu,hardware,extra-build-deps"
+dhcpd-pools,251,0,,0,0,0,none,custom-script,medium,medium,%{_libexecdir}/dhcpd-pools-tests/run,none-known
+direvent,252,0,,0,0,0,none,custom-script,medium,medium,/usr/libexec/direvent-tests/run,none-known
+draco,253,0,,0,0,0,none,python-tests,low,medium,python3 /usr/libexec/draco-tests/test.py,extra-build-deps
+embree,254,0,,0,0,0,none,move-files,medium,high,%{_bindir}/embree_*_tests,"gpu,extra-build-deps"
+extractpdfmark,255,0,,0,0,0,none,custom-script,medium,medium,%{_libexecdir}/extractpdfmark-tests/run,extra-build-deps
+fakechroot,256,0,,0,0,0,none,perl-tests,medium,medium,prove -r /usr/libexec/fakechroot-tests,none-known
+figlet,257,0,,0,0,0,none,custom-script,low,medium,%{_libexecdir}/figlet-tests/run,none-known
+fityk,258,0,,0,0,0,none,python-tests,medium,medium,pytest /usr/libexec/fityk-tests,extra-build-deps
+flatpak-xdg-utils,259,0,,0,0,0,none,meson-option,low,high,gnome-desktop-testing-runner flatpak-xdg-utils,none-known
+flom,260,0,,0,0,0,none,custom-script,medium,medium,/usr/share/flom/tests/testsuite,"network,extra-build-deps"
+fmtools,261,0,,0,0,0,none,custom-script,low,medium,/usr/share/fmtools/tests/testsuite AUTOTEST_PATH=/usr/bin,none-known
+folks,262,0,,0,0,0,none,meson-option,low,high,gnome-desktop-testing-runner folks,dbus
+gap-gauss,263,0,,0,0,0,none,other,low,medium,"gap -q -c 'TestPackage(""gauss"")'",none-known
+gap-semigroups,264,0,,0,0,0,none,other,medium,medium,"gap -q -c 'TestPackage(""semigroups"")'",extra-build-deps
+gimp-plugin-resynthesizer,265,0,,0,0,0,none,meson-option,medium,medium,python3 /usr/share/gimp-plugin-resynthesizer/tests/testResynth.py,"extra-build-deps,display"
+gnome-boxes,266,0,,0,0,0,none,meson-option,medium,medium,gnome-desktop-testing-runner gnome-boxes,"hardware,display,systemd,dbus,extra-build-deps"
+gnuastro,267,0,,0,0,0,none,custom-script,medium,medium,/usr/libexec/gnuastro-tests/run,none-known
+gnustep-libobjc2,268,0,,0,0,0,none,cmake-option,low,medium,ctest,none-known
+gp2c,269,0,,0,0,0,none,custom-script,medium,medium,sh /usr/share/gp2c-tests/runtest,extra-build-deps
+gscan2pdf,270,0,,0,0,0,none,custom-script,medium,medium,/usr/libexec/gscan2pdf/test (wraps xvfb-run prove -I . -j 1),"display,extra-build-deps"
+gstreamer-editing-services,271,0,,0,0,0,none,meson-option,medium,medium,/usr/libexec/gstreamer-editing-services-tests/run,none-known
+hashdeep,272,0,,0,0,0,none,custom-script,medium,medium,sh /usr/share/hashdeep/tests/tests.sh,none-known
+hfst,273,0,,0,0,0,none,custom-script,medium,medium,/usr/libexec/hfst-tests/run,none-known
+hipify,274,0,,0,0,0,none,custom-script,medium,medium,lit %{_libexecdir}/hipify-tests,extra-build-deps
+homeshick,275,0,,0,0,0,none,custom-script,medium,medium,bats /usr/share/homeshick/test/suites,extra-build-deps
+ibus-typing-booster,276,0,,0,0,0,none,autotools-option,low,high,gnome-desktop-testing-runner ibus-typing-booster,"dbus,display"
+intel-gpu-tools,277,0,,0,0,0,none,meson-option,low,medium,igt_runner / igt_runner --test-list (tests installed under libexec/igt-gpu-tools),"hardware,gpu,root,extra-build-deps"
+json-schema-validator,278,0,,0,0,0,none,cmake-option,medium,medium,ctest --test-dir %{_libexecdir}/json-schema-validator-tests,none-known
+kpipewire6,279,0,,0,0,0,none,cmake-option,medium,medium,kpipewireheadlesstest,"display,dbus,hardware"
+kseexpr,280,0,,0,0,0,none,cmake-option,medium,medium,%{_datadir}/test/KSeExpr/basicTests,extra-build-deps
+ktoblzcheck,281,0,,0,0,0,none,cmake-option,medium,medium,ktoblzcheck --file=%{_datadir}/ktoblzcheck/blz.lut 20050550 1262693334,none-known
+lib2geom,282,0,,0,0,0,none,cmake-option,medium,medium,/usr/libexec/lib2geom-tests/run,extra-build-deps
+libQuotient,283,0,,0,0,0,none,cmake-option,medium,high,quotest,"network,database,display"
+libconfini,284,0,,0,0,0,none,custom-script,low,high,%{_libexecdir}/libconfini-tests/autotest,none-known
+libcpuid,285,0,,0,0,0,none,python-tests,medium,medium,python3 /usr/libexec/libcpuid-tests/run_tests.py /usr/bin/cpuid_tool /usr/share/libcpuid-tests,none-known
+libcsv,286,0,,0,0,0,none,autotools-check_PROGRAMS,medium,medium,/usr/libexec/libcsv-tests/run,none-known
+libglib-testing,287,0,,0,0,0,none,meson-option,low,medium,gnome-desktop-testing-runner libglib-testing,dbus
+libigloo,288,0,,0,0,0,none,custom-script,medium,medium,/usr/libexec/libigloo/test,extra-build-deps
+libixion,289,0,,0,0,0,none,custom-script,medium,medium,/usr/libexec/libixion-tests/run,none-known
+libjwt,290,0,,0,0,0,none,autotools-check_PROGRAMS,medium,medium,/usr/libexec/libjwt-tests/run,extra-build-deps
+libmediaart,291,0,,0,0,0,none,meson-option,low,medium,gnome-desktop-testing-runner libmediaart,none-known
+libmetal,292,0,,0,0,0,none,cmake-option,low,medium,test-metal,none-known
+libmseed,293,0,,0,0,0,none,cmake-option,medium,medium,/usr/libexec/libmseed-tests/run,none-known
+libnumbertext,294,0,,0,0,0,none,custom-script,medium,medium,sh /usr/share/libnumbertext/tests/test.sh,none-known
+libomemo-c,295,0,,0,0,0,none,cmake-option,medium,medium,/usr/libexec/libomemo-c-tests/run,extra-build-deps
+libosmo-sigtran,296,0,,0,0,0,none,custom-script,medium,medium,/usr/libexec/libosmo-sigtran-tests/run,network
+libpqxx,297,0,,0,0,0,none,cmake-option,medium,medium,PGHOST=... libpqxx-test-runner (needs a running PostgreSQL; see tools/run-test-postgres.sh),"database,extra-build-deps"
+libraqm,298,0,,0,0,0,none,custom-script,medium,medium,/usr/libexec/libraqm-tests/run,extra-build-deps
+librevenge,299,0,,0,0,0,none,autotools-check_PROGRAMS,medium,medium,/usr/libexec/librevenge-tests/run,none-known
+libsearpc,300,0,,0,0,0,none,autotools-check_PROGRAMS,medium,medium,/usr/libexec/libsearpc-tests/run,none-known
+libstrophe,301,0,,0,0,0,none,autotools-check_PROGRAMS,medium,medium,/usr/libexec/libstrophe-tests/run,none-known
+lttoolbox,302,0,,0,0,0,none,custom-script,medium,medium,python3 tests/run_tests.py /usr/bin,none-known
+luanti,303,0,,0,0,0,none,cmake-option,medium,medium,luanti --run-unittests (built-in runner; flag needs verification),database
+magpie,304,0,,0,0,0,none,meson-option,medium,medium,gnome-desktop-testing-runner magpie,"display,dbus,systemd,extra-build-deps"
+mariadb-java-client,305,0,,0,0,0,none,custom-script,medium,medium,cd /usr/share/mariadb-java-client-tests && java -cp $(cat classpath) org.junit.runner.JUnitCore <TestClass>,database
+mimalloc,306,0,,0,0,0,none,custom-script,medium,medium,cd /usr/libexec/mimalloc-tests && cmake -S . -B build && cmake --build build && ctest --test-dir build,extra-build-deps
+minizip-ng,307,0,,0,0,0,none,cmake-option,medium,medium,ctest --test-dir /usr/libexec/minizip-ng-tests,extra-build-deps
+mpark-variant,308,0,,0,0,0,none,cmake-option,medium,medium,/usr/libexec/mpark-variant-tests/run,extra-build-deps
+ms-gsl,309,0,,0,0,0,none,cmake-option,low,medium,ctest --test-dir %{_libexecdir}/ms-gsl-tests,extra-build-deps
+mtd-utils,310,0,,0,0,0,none,autotools-option,low,medium,run the scripts and binaries in /usr/libexec/mtd-utils as root against an MTD/UBI device,"root,hardware,extra-build-deps"
+muffin,311,0,,0,0,0,none,meson-option,medium,medium,gnome-desktop-testing-runner muffin,"display,dbus,systemd,extra-build-deps"
+netgen,312,0,,0,0,0,none,python-tests,medium,medium,pytest /usr/libexec/netgen-tests,extra-build-deps
+olm,313,0,,0,0,0,none,cmake-option,medium,medium,/usr/libexec/olm-tests/test_olm,extra-build-deps
+onednn,314,0,,0,0,0,none,custom-script,medium,high,onednn-test,none-known
+onnxruntime,315,0,,0,0,0,none,cmake-option,medium,medium,/usr/bin/onnxruntime_test,none-known
+openbabel,316,0,,0,0,0,none,cmake-option,medium,medium,ctest --test-dir /usr/libexec/openbabel-tests,extra-build-deps
+openmw,317,0,,0,0,0,none,cmake-option,medium,medium,/usr/libexec/openmw-tests/components-tests,extra-build-deps
+openscap-report,318,0,,0,0,0,none,python-tests,low,medium,python3 -m pytest /usr/share/openscap-report/tests,extra-build-deps
+orcania,319,0,,0,0,0,none,custom-script,medium,medium,cd /usr/libexec/orcania-tests && make test ORCANIA_LOCATION=%{_libdir},extra-build-deps
+par2cmdline,320,0,,0,0,0,none,custom-script,medium,medium,%{_libexecdir}/par2cmdline-tests/run,none-known
+partio,321,0,,0,0,0,none,move-files,low,high,for t in /usr/share/partio/test/test*; do $t; done (gtest binaries; python test scripts via python3),none-known
+powerline,322,0,,0,0,0,none,python-tests,medium,medium,pytest /usr/share/powerline/tests,extra-build-deps
+rapidyaml,323,0,,0,0,0,none,cmake-option,medium,medium,ctest --test-dir /usr/libexec/rapidyaml-tests,extra-build-deps
+rcm,324,0,,0,0,0,none,custom-script,medium,medium,/usr/libexec/rcm-tests/run,none-known
+readpe,325,0,,0,0,0,none,custom-script,medium,medium,/usr/libexec/readpe-tests/run,extra-build-deps
+recidivm,326,0,,0,0,0,none,perl-tests,low,medium,prove -v /usr/share/recidivm/tests/smoke.t,none-known
+remind,327,0,,0,0,0,none,custom-script,medium,medium,/usr/libexec/remind-tests/run,none-known
+rocclr,328,0,,0,0,0,none,cmake-option,medium,medium,/usr/libexec/rocclr-tests/ocltst,"gpu,hardware"
+rocdecode,329,0,,0,0,0,none,move-files,medium,medium,ctest --test-dir %{_datadir}/rocdecode/test,"gpu,hardware"
+rocjpeg,330,0,,0,0,0,none,move-files,medium,medium,ctest --test-dir %{_datadir}/rocjpeg/test,"gpu,hardware"
+rocm-origami,331,0,,0,0,0,none,cmake-option,medium,medium,/usr/libexec/rocm-origami-tests/origami-tests,extra-build-deps
+rocm-runtime,332,0,,0,0,0,none,move-files,low,high,run_kfdtest.sh,"gpu,hardware"
+rocthrust,333,0,,0,0,0,none,cmake-option,medium,medium,ctest --test-dir /usr/libexec/rocthrust-tests,gpu
+rss2email,334,0,,0,0,0,none,python-tests,low,medium,python3 -m unittest discover -s /usr/share/rss2email/tests,none-known
+scotch,335,0,,0,0,0,none,cmake-option,medium,medium,ctest --test-dir /usr/libexec/scotch-tests,extra-build-deps
+sdbus-cpp,336,0,,0,0,0,none,cmake-option,low,high,/usr/libexec/installed-tests/sdbus-c++-unit-tests,dbus
+sdcv,337,0,,0,0,0,none,custom-script,medium,medium,/usr/libexec/sdcv-tests/run,none-known
+sfml2,338,0,,0,0,0,none,cmake-option,medium,medium,ctest --test-dir /usr/libexec/sfml2-tests,display
+sfml3,339,0,,0,0,0,none,cmake-option,medium,medium,ctest --test-dir /usr/libexec/sfml3-tests,"network,display,hardware"
+shepherd,340,0,,0,0,0,none,custom-script,medium,medium,/usr/libexec/shepherd-tests/run,systemd
+shunit2,341,0,,0,0,0,none,custom-script,low,medium,cd /usr/share/shunit2-tests && ./test_runner,none-known
+simdjson,342,0,,0,0,0,none,cmake-option,medium,medium,ctest --test-dir /usr/libexec/simdjson-tests,extra-build-deps
+simdutf,343,0,,0,0,0,none,cmake-option,medium,medium,ctest --test-dir /usr/libexec/simdutf-tests,extra-build-deps
+soapy-sdr,344,0,,0,0,0,none,cmake-option,medium,medium,ctest --test-dir /usr/libexec/soapy-sdr-tests,extra-build-deps
+soci,345,0,,0,0,0,none,cmake-option,medium,medium,ctest --test-dir /usr/libexec/soci-tests,"database,extra-build-deps"
+solarus,346,0,,0,0,0,none,cmake-option,medium,medium,ctest --test-dir /usr/libexec/solarus-tests,display
+spatialindex,347,0,,0,0,0,none,cmake-option,medium,medium,ctest --test-dir /usr/libexec/spatialindex-tests,extra-build-deps
+srecord,348,0,,0,0,0,none,custom-script,medium,medium,/usr/libexec/srecord-tests/run,none-known
+subnetcalc,349,0,,0,0,0,none,custom-script,low,medium,/usr/libexec/subnetcalc-tests/run,none-known
+sunxi-tools,350,0,,0,0,0,none,custom-script,medium,medium,/usr/libexec/sunxi-tools-tests/run,none-known
+surfraw,351,0,,0,0,0,none,custom-script,medium,medium,BROWSER=echo /usr/share/surfraw/test/runtests,none-known
+swipl,352,0,,0,0,0,none,cmake-option,medium,medium,ctest --test-dir %{_libexecdir}/swipl/tests,none-known
+tclx,353,0,,0,0,0,none,custom-script,low,medium,tclsh /usr/share/tclx-tests/all.tcl,none-known
+tdom,354,0,,0,0,0,none,custom-script,medium,medium,tclsh /usr/share/tdom/tests/all.tcl,none-known
+telepathy-mission-control,355,0,,0,0,0,none,autotools-option,medium,medium,%{_libexecdir}/installed-tests/telepathy-mission-control/twisted/run-test.sh,"dbus,extra-build-deps"
+tinyxml2,356,0,,0,0,0,none,cmake-option,low,medium,/usr/libexec/tinyxml2-tests/xmltest,none-known
+translate-toolkit,357,0,,0,0,0,none,python-tests,medium,medium,pytest /usr/share/translate-toolkit/tests/cli,none-known
+trurl,358,0,,0,0,0,none,python-tests,low,medium,python3 /usr/libexec/trurl-tests/test.py,none-known
+ufw,359,0,,0,0,0,none,custom-script,medium,medium,/usr/share/ufw/tests/root wrapper,"root,network"
+ugrep,360,0,,0,0,0,none,custom-script,medium,medium,/usr/share/ugrep/tests/verify.sh,none-known
+ulfius,361,0,,0,0,0,none,cmake-option,medium,medium,/usr/libexec/ulfius-tests/run_test.sh,"extra-build-deps,network"
+unpaper,362,0,,0,0,0,none,custom-script,low,high,/usr/libexec/unpaper/test,extra-build-deps
+waffle,363,0,,0,0,0,none,meson-option,medium,medium,meson test --suite core,"display,gpu"
+wimlib,364,0,,0,0,0,none,custom-script,medium,medium,tests/test-imagex,root
+xapian-bindings,365,0,,0,0,0,none,perl-tests,medium,medium,prove /usr/share/xapian-bindings/tests/perl,extra-build-deps
+xcfun,366,0,,0,0,0,none,python-tests,low,medium,python3 -m pytest /usr/lib64/python3/site-packages/xcfun/tests,extra-build-deps
+xdigest,367,0,,0,0,0,none,cmake-option,low,medium,ctest,none-known
+xsp,368,0,,0,0,0,none,move-files,medium,medium,/usr/lib/xsp/test/test.sh,"database,systemd,extra-build-deps"
+yder,369,0,,0,0,0,none,cmake-option,low,medium,ctest,extra-build-deps
+yyjson,370,0,,0,0,0,none,cmake-option,medium,medium,ctest,none-known
+zile,371,0,,0,0,0,none,custom-script,medium,medium,perl tests/run-lisp-test.pl tests/foo.el,none-known
+guilt,372,0,,0,0,0,mentioned,custom-script,medium,medium,sh /usr/share/guilt/regression/run-tests,extra-build-deps
+hyprland,373,0,,0,0,0,mentioned,cmake-option,medium,medium,hyprtester -c /usr/share/hyprland/test.lua -b Hyprland -p hyprtestplugin.so,"display,gpu,hardware,systemd"
+pyenv,374,0,,0,0,0,mentioned,custom-script,medium,medium,PATH=%{_libexecdir}/pyenv/libexec:$PATH bats /usr/share/pyenv-tests,extra-build-deps
+rr,375,0,,0,0,0,mentioned,cmake-option,medium,high,cd /usr/lib64/rr/testsuite && ./run-tests,none-known
+sbsigntools,376,0,,0,0,0,mentioned,autotools-check_PROGRAMS,medium,medium,/usr/libexec/sbsigntools-tests/run,none-known
+sysbench,377,0,,0,0,0,mentioned,perl-tests,medium,medium,prove %{_datadir}/sysbench/tests/t/*.t,"database,extra-build-deps"
+gnome-photos,378,0,,0,0,0,smoke,meson-option,low,high,gnome-desktop-testing-runner gnome-photos,"display,dbus,extra-build-deps"
+terminology,379,0,,0,0,0,smoke,custom-script,medium,medium,/usr/libexec/terminology-tests/run,display
+bats,380,0,,0,0,0,functional,custom-script,medium,medium,bats /usr/share/bats/tests/bats.bats /usr/share/bats/tests/suite.bats,none-known

@@ -8,7 +8,7 @@ replace the example list with your own.
 
 | file | used by | content |
 |---|---|---|
-| `tests_fix_order.csv` | `host/next-packages.sh --mode functional`, the orchestrator | the packages to work on (format below) |
+| `tests_fix_order.csv` | `host/next-packages.sh --mode functional`, the orchestrator | the packages to work on (format below); the full starting list is `lists/tests_fix_order.csv` at the repo root |
 | `ENABLE_INSTALLED_TESTS_PROMPT.md` | every worker and reviewer of this mode | the master prompt |
 | `LESSONS*.md`, `*_learnings.md` | every worker and reviewer of this mode | lessons from earlier packages |
 | `supported_codestreams.txt` | the SLE phase (optional) | a hint of the supported SLE codestreams, as in the unit mode |
