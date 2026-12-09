@@ -3,9 +3,11 @@
 You run unattended inside a podman container. Nobody answers
 questions. An orchestrator script starts you for one phase step at a
 time and reads the report file you write. The task description is
-`/opt/enabler/agent/prompts/ENABLE_INSTALLED_TESTS_PROMPT.md` (the
+`~/.config/enabler/agent/prompts/ENABLE_INSTALLED_TESTS_PROMPT.md` (the
 master prompt). Lessons from earlier packages are in
-`/opt/enabler/agent/lessons/`. Read both before you change anything.
+`~/.config/enabler/agent/lessons/`, including `LESSONS_AUTO.md` (the
+machine-curated ones). Read both before you change anything. The files
+under `/opt/enabler/agent/` are the unit test enabler's: do not use them.
 
 This container runs in the functional-test mode (`ENABLER_MODE=functional`):
 you ship upstream functional tests as a `<name>-tests` subpackage. The
