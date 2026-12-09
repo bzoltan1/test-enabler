@@ -592,6 +592,21 @@ class HostModeSelection(unittest.TestCase):
                for a in ((), ("--mode", "functional"))]
         self.assertEqual(out, ["factory,sle", "factory"])
 
+    def test_python_tools_take_the_conf_mode(self):
+        conf = f"{self.tmp}/conf-mode"
+        open(conf, "w").write(f"ENABLER_MODE=functional\nENABLER_DATA={self.tmp}/u\n"
+                              f"ENABLER_DATA_FUNCTIONAL={self.tmp}/f\n")
+        code = ("import sys; sys.path.insert(0, 'host'); import enabler_mode as m; "
+                "import os; print(m.MODE, m.RES.split('/')[-1], os.environ.get('ENABLER_DATA_FUNCTIONAL'))")
+        x = subprocess.run([sys.executable, "-c", code], cwd=HERE,
+                           env={k: v for k, v in BASE_ENV.items() if k != "ENABLER_MODE"}
+                           | {"ENABLER_CONF": conf}, capture_output=True, text=True)
+        self.assertEqual(x.stdout.strip(), f"functional results-functional {self.tmp}/f", x.stderr)
+        x = subprocess.run([sys.executable, "-c", code, "--mode", "unit"], cwd=HERE,
+                           env={k: v for k, v in BASE_ENV.items() if k != "ENABLER_MODE"}
+                           | {"ENABLER_CONF": conf}, capture_output=True, text=True)
+        self.assertEqual(x.stdout.split()[0], "unit")
+
     def test_python_tools(self):
         code = "import sys; sys.path.insert(0, 'host'); import enabler_mode as m; print(m.MODE, m.RES.split('/')[-1], sys.argv[1:])"
         x = subprocess.run([sys.executable, "-c", code, "a", "--mode", "functional", "-v"],

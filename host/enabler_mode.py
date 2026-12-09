@@ -31,9 +31,38 @@ def _take_mode(argv):
     return mode
 
 
+def _conf():
+    """KEY=VALUE from enabler.conf, without executing it (no shell)."""
+    path = os.environ.get("ENABLER_CONF") or os.path.join(HERE, "enabler.conf")
+    out = {}
+    try:
+        with open(path) as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, _, v = line.partition("=")
+                k = k.strip()
+                if k.startswith("export "):
+                    k = k[len("export "):].strip()
+                v = v.strip().strip("'\"")
+                if k and v:
+                    out.setdefault(k, v)
+    except OSError:
+        pass
+    return out
+
+
 _flag = _take_mode(sys.argv)
 _env_mode = os.environ.get("ENABLER_MODE")
-MODE = _flag or _env_mode or "unit"
+_conf_vars = _conf()
+# The data locations the conf names, so a tool run directly (host/costs.py)
+# finds the same directories the shell wrappers use. A real environment
+# variable always wins.
+for _k in ("ENABLER_DATA", "ENABLER_DATA_FUNCTIONAL", "ENABLER_RESULTS_FUNCTIONAL"):
+    if _k in _conf_vars:
+        os.environ.setdefault(_k, _conf_vars[_k])
+MODE = _flag or _env_mode or _conf_vars.get("ENABLER_MODE") or "unit"
 if MODE not in _DIRS:
     sys.exit(f"unknown mode {MODE!r} (unit or functional)")
 # host/common.sh exports ENABLER_RESULTS for its mode. A tool run directly

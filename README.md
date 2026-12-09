@@ -150,9 +150,20 @@ The same tools run two jobs. The unit mode (the default, everything
 above) enables the upstream unit tests in `%check`. The functional mode
 ships the upstream functional tests as an installable `<name>-tests`
 subpackage and proves that they run against the installed package.
-Every host script takes `--mode unit|functional` anywhere in its
-arguments (or `ENABLER_MODE` in the environment or `enabler.conf`);
-without it, it works exactly as before.
+Pick the mode once. `ENABLER_MODE=functional` in the environment, or
+`ENABLER_MODE=functional` in `enabler.conf`, makes every host script and
+Python tool (including `host/costs.py` run directly) work in that mode
+until changed; `--mode unit|functional` on a single command overrides it.
+Without either, the mode is `unit` exactly as before.
+
+```bash
+export ENABLER_MODE=functional     # this shell: no --mode needed
+# or, for every shell:  ENABLER_MODE=functional in enabler.conf
+host/run.sh tiff
+host/status.sh
+host/costs.py
+host/run.sh --mode unit openssl    # one command back to unit
+```
 
 ```bash
 host/next-packages.sh --mode functional 3
