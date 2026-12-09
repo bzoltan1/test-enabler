@@ -135,16 +135,18 @@ class AutoLessons(unittest.TestCase):
         _, st = self.apply(add=[self.lesson("Use chrpath to strip RUNPATH.", scope="both")])
         self.assertEqual(len(json.load(open(f"{self.unit}/LESSONS_AUTO.json"))["lessons"]), 1)
 
-    def test_recheck_retires_wrong_mode(self):
+    def test_recheck_reports_unless_vetoed(self):
         self.apply(add=[self.lesson("Use chrpath to strip RUNPATH.", scope="both")])
-        # simulate an old bad copy in unit mode
         st = json.load(open(f"{self.unit}/LESSONS_AUTO.json"))
         st["lessons"].append({"id": "U099", "rule": "Install the -tests RPM under /usr/libexec",
                               "category": "packaging", "scope": "mode", "evidence": [],
                               "created": "x", "updated": "x", "status": "provisional"})
         json.dump(st, open(f"{self.unit}/LESSONS_AUTO.json", "w"))
+        run_learned(self.unit, self.func, self.res, "unit", "render")
         rc, out = run_learned(self.unit, self.func, self.res, "unit", "recheck")
-        self.assertIn("retired 1", out)
+        self.assertIn("1 lesson(s) look like the other mode", out)
+        self.assertIn("U099", open(f"{self.unit}/LESSONS_AUTO.md").read())
+        run_learned(self.unit, self.func, self.res, "unit", "veto", "U099", "wrong mode")
         self.assertNotIn("U099", open(f"{self.unit}/LESSONS_AUTO.md").read())
 
     def test_veto_and_revert(self):

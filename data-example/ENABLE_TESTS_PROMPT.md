@@ -264,9 +264,9 @@ repositories.
      2. The test counts (run, passed, skipped) and the `%check`
         wall time and peak memory, read from the log. If anything
         looks timing-sensitive, run it a second time.
-     3. `spec-cleaner` (skill flags) with an empty diff, `osc
-        service runall source_validator`, and the skill's
-        `changes-lint.sh` and `changes-guard.sh`.
+     3. `spec-cleaner` (skill flags) with no new findings,
+        `osc service run source_validator` (never `runall`), and the
+        skill's `changes-lint.sh` and `changes-guard.sh`.
      4. The skill's adversarial change review over the whole diff.
      Save every local build log as
      `/tmp/opencode/<pkg>/logs/<target>-<timestamp>.log`. OBS keeps

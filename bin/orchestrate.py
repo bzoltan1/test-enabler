@@ -133,11 +133,10 @@ class FunctionalMode:
                        "Factory submission is in DRY RUN mode: never create requests or PRs.",
             "sle": ("SLE submission is enabled. The gate opens only in the finalize step.")
                    if SUBMIT["sle"] else
-                   ("SLE submission is in DRY RUN mode: you may branch, commit and build "
-                    f"in {FT_PROJECT_PREFIX}* projects on IBS and push the "
-                    f"{FT_GIT_BRANCH} branch of your {IBS_GITEA} fork, but never create a "
-                    "maintenance request or a PR. The finalize step asks you for a plan "
-                    "file instead."),
+                   ("SLE submission is in DRY RUN mode: you may branch and build locally "
+                    f"in {FT_PROJECT_PREFIX}* projects on IBS (no commit or push before the "
+                    "review), but never create a maintenance request or a PR. The finalize "
+                    "step asks you for a plan file instead."),
         }[phase]
 
     def f_other_mode_txt(self):
@@ -246,7 +245,7 @@ Every SLE request must reference the Factory request: {', '.join(fr.get('request
 
 FIRST, before you branch, build or change anything: check for a bsc/jsc
 or a maintainer approval that asks for this change in SLE (the tracker
-check of step 6). If none exists, set outcome ready_for_sle at once: the
+check of step 6). If none exists, set outcome blocked at once (unit mode has no ready_for_sle): the
 prepared Factory diff in diff_file, the proposed bug payload in
 tracker_needed, and stop. Do not run the SLE build matrix first.
 
@@ -1029,6 +1028,10 @@ class Run(FunctionalMode):
             problems.append("outcome must be ready, impossible, blocked or already_enabled")
         if oc in ("impossible", "blocked", "already_enabled") and not rep.get("reason"):
             problems.append("outcome needs a 'reason' with evidence")
+        if oc in ("impossible", "blocked", "already_enabled"):
+            for f in rep.get("evidence_files") or []:
+                if not os.path.exists(f):
+                    problems.append(f"evidence_files entry {f!r} does not exist")
         if oc == "ready" and need_ready_builds:
             lbs = rep.get("local_builds") or []
             if not lbs:
@@ -1099,10 +1102,10 @@ class Run(FunctionalMode):
                        "Factory submission is in DRY RUN mode: never create requests or PRs.",
             "sle": ("SLE submission is enabled. The gate opens only in the finalize step.")
                    if SUBMIT["sle"] else
-                   ("SLE submission is in DRY RUN mode: you may branch, commit and build "
-                    f"in home:{OBS_USER} projects on IBS and push to your {IBS_GITEA} fork, "
-                    "but never create a maintenance request or a PR. The finalize step "
-                    "asks you for a plan file instead."),
+                   ("SLE submission is in DRY RUN mode: you may branch and build locally "
+                    f"in home:{OBS_USER} projects on IBS (no commit or push before the "
+                    "review), but never create a maintenance request or a PR. The finalize "
+                    "step asks you for a plan file instead."),
         }[phase]
         return f"""You are the worker of the unit test enabler. Package: {self.pkg}
 Phase: {phase} ({'Phase A, Factory' if phase == 'factory' else 'Phase B, SLE'})
@@ -1415,8 +1418,8 @@ Check at least:
 4. Test history: checked, and when tests were disabled before, the
    reason was verified to no longer apply and is summarised briefly
    in .changes and the request message.
-5. .changes entry and request message: short, plain, 72 columns, no
-   em or en dashes, no AI wording, real UTC date, matches the diff,
+5. .changes entry and request message: short and plain, .changes lines
+   at 67 columns and the request message at 72, no em or en dashes, no AI wording, real UTC date, matches the diff,
    test counts match the logs.
 6. Phase rules: Factory first; SLE adapted to the older version and
    references the Factory request.

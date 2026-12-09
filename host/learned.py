@@ -198,7 +198,9 @@ MODE_TERMS = {
 
 
 def wrong_mode(rule, mode):
-    return bool(MODE_TERMS[mode].search(rule or ""))
+    # Only the subject (the opening clause) counts: a general lesson may
+    # mention the other mode's tools in passing.
+    return bool(MODE_TERMS[mode].search((rule or "")[:110]))
 
 
 def merge(store, data, prop, allowed, log, mirror=None):
@@ -397,18 +399,13 @@ def main():
         render(DATA)
         print(f"{cmd} {args[0]}; {paths(DATA)['md']} rewritten")
     elif cmd == "recheck":
-        with open(paths(DATA)["lock"], "a") as lk:
-            fcntl.flock(lk, fcntl.LOCK_EX)
-            store = load(DATA)
-            m = store.get("mode") or data_mode(DATA)
-            n = 0
-            for x in active(store):
-                if wrong_mode(x["rule"], m):
-                    x.update(status="retired", retired=now(),
-                             retire_reason=f"about the other mode ({m})")
-                    n += 1
-            save(DATA, store, f"recheck: {n} retired")
-        print(f"retired {n} lesson(s) about the other mode; {len(active(load(DATA)))} active")
+        store = load(DATA)
+        m = store.get("mode") or data_mode(DATA)
+        sus = [x for x in active(store) if wrong_mode(x["rule"], m)]
+        for x in sus:
+            print(f"{x['id']} {x['rule'][:100]}")
+        print(f"{len(sus)} lesson(s) look like the other mode; nothing changed "
+              f"(veto an id to drop it): {len(active(store))} active")
     elif cmd == "history":
         p = os.path.join(paths(DATA)["hist"], "log.jsonl")
         print(open(p).read() if os.path.exists(p) else "no history")

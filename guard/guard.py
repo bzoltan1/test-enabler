@@ -398,10 +398,16 @@ def gitea_cli(prog, args):
             block(f"'{prog} {joined}' is a maintainer action")
         host_sle = bool((IBS_TEA_LOGIN and IBS_TEA_LOGIN in args) or
                         (IBS_GITEA and IBS_GITEA in joined))
-        if not host_sle and os.path.exists(".git"):
-            import subprocess
-            r = subprocess.run([REAL["git"], "remote", "-v"], capture_output=True, text=True)
-            host_sle = bool(IBS_GITEA) and IBS_GITEA in r.stdout and "src.opensuse.org" not in r.stdout
+        host_obs = False
+        if not host_sle:
+            if os.path.exists(".git"):
+                import subprocess
+                r = subprocess.run([REAL["git"], "remote", "-v"], capture_output=True, text=True)
+                host_sle = bool(IBS_GITEA) and IBS_GITEA in r.stdout and "src.opensuse.org" not in r.stdout
+                host_obs = "src.opensuse.org" in r.stdout
+            if not (host_sle or host_obs):
+                block(f"'{prog} pr create' outside a checkout: pass the host login (-G) so "
+                      "the right submission gate is checked")
         target = "sle" if host_sle else "factory"
         if not gate_open(f"submit_{target}"):
             block(f"{target} submission gate is closed. Do not open a PR; "

@@ -286,6 +286,14 @@ def task_revise(O, a):
     and the phase record; the auditor itself never runs in a container.
     """
     run = mkrun(O, a.package, {})
+    try:
+        run.cross_mode_check()
+    except O.Stop as s:
+        run.state["outcome"] = s.outcome
+        run.state["reason"] = s.reason
+        run.save()
+        print(f"REVISE {run.pkg}: {s.outcome}: {s.reason}")
+        return 2
     phase, target, url = a.phase, a.target, a.request
     ph = run.ph(phase)
     ph.update(target=target, kind="audit", request=url, status="running")
@@ -403,6 +411,14 @@ def post_reply(O, url, text, parent):
 
 def task_respond(O, a):
     run = mkrun(O, a.package, {})
+    try:
+        run.cross_mode_check()
+    except O.Stop as s:
+        run.state["outcome"] = s.outcome
+        run.state["reason"] = s.reason
+        run.save()
+        print(f"RESPOND {run.pkg}: {s.outcome}: {s.reason}")
+        return 2
     thread = json.load(open(a.thread))
     target, url = thread.get("phase") or "factory", thread["url"]
     phase = next_phase(run, "respond")
