@@ -13,10 +13,9 @@ Next to them: automatic lessons from finished runs, an external review
 of the prompts and code, audits of submitted changes, and a responder
 for maintainer comments.
 
-The container image, the scripts and an example data directory are in
-this repository. You bring your own credentials (as podman secrets), your
-package list, the openSUSE-packaging skill and access to the internal
-build service if you work on SLE.
+The container image, the scripts, the agent skills and example data
+directories are in this repository. You bring your own credentials (as
+podman secrets) and access to the build services you work with.
 
 Each container takes one package from `sle15_fix_order.csv` and works on
 it unattended:
@@ -48,6 +47,55 @@ it unattended:
 If the worker reports a result it cannot fix (impossible, blocked,
 already enabled), it must give evidence. The reviewer verifies the claim
 and can send the worker back.
+
+## Adopting it
+
+This is built for one operator: every container acts under the account
+whose credentials it is given, so the requests and PRs are yours.
+
+What you must bring:
+
+- **Host:** x86_64 Linux, rootless podman 4.3+, `/dev/kvm`, ~60 GB free,
+  python3, and egress to the build services, the forges, GitHub
+  (the opencode binary), the model endpoints and Bugzilla; the company
+  network for IBS if you work on SLE.
+- **Identity and accounts:** an OBS account and a home project, Gitea
+  accounts with `tea` tokens (src.opensuse.org, IBS Gitea), a read-only
+  Bugzilla API key, and model provider keys. For the external reviews,
+  an AWS Bedrock profile or any other model you configure.
+- **Configuration and credentials:** `enabler.conf` (copy the example)
+  and the credential files it names, turned into podman secrets by
+  `host/create-secrets.sh`.
+- **Data:** a directory like `data-example/` (unit) and optionally
+  `data-example-functional/` (functional) with your package list, the
+  prompts, the lessons and `progress.md`.
+- **Skills:** nothing to fetch; the sanitized openSUSE-packaging skill is
+  vendored in `skills-src/`.
+
+The shortest path: clone, `./setup.sh`, edit `enabler.conf`, `./setup.sh
+--smoke`, put one or two of your packages in the list, then a dry run
+before anything is submitted:
+
+```bash
+SUBMIT_FACTORY=0 host/run.sh --mode unit <pkg>      # or --mode functional
+host/status.sh; host/requests.sh; host/costs.py
+```
+
+Read the result under `results[-functional]/<pkg>/` (report, diff, logs,
+review verdicts) before rerunning with `SUBMIT_FACTORY=1`.
+
+**For an AI agent:** start from this README and the master prompt in the
+data directory. `python3 -m unittest discover -s tests` needs no
+credentials; everything else needs the operator's `enabler.conf` and
+secrets, which you never invent, print or commit. Pick the mode with
+`ENABLER_MODE` or `--mode`. Dry-run first. The guard and the gates are a
+policy layer in front of the operator's credentials, not a sandbox.
+
+What you do not get: credentials, a package list, the run history and the
+machine-curated lessons (`LESSONS_AUTO.*` stay in the operator's data
+directory), or SUSE-internal access. The human still decides: the
+containers open requests and draft replies; they never accept, decline or
+merge.
 
 ## Setup
 
