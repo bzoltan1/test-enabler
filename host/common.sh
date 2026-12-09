@@ -61,6 +61,9 @@ ENV_ARGS+=(-e CURATOR_MODEL="$CURATOR_MODEL"
 # Bedrock credentials do not work reliably inside the containers; the
 # container roles must use another provider (ALLOW_BEDROCK_IN_CONTAINER=1
 # overrides).
+WORKER_MODEL=${WORKER_MODEL:-helmcode/deepseek-v4-flash}
+REVIEWER_MODEL=${REVIEWER_MODEL:-helmcode/deepseek-v4-flash}
+SHADOW_REVIEWERS=${SHADOW_REVIEWERS:-}
 for _m in "$WORKER_MODEL" "$REVIEWER_MODEL" "$CURATOR_MODEL" ${SHADOW_REVIEWERS//,/ }; do
   case $_m in amazon-bedrock/*)
     if [ "${ALLOW_BEDROCK_IN_CONTAINER:-0}" != 1 ]; then
