@@ -59,20 +59,29 @@ def private_config(base):
     """XDG dirs for one review: Bedrock only, the read-only agent only."""
     src = E.get("OPENCODE_CONFIG") or os.path.expanduser("~/.config/opencode/opencode.json")
     provider = MODEL.split("/", 1)[0]
-    prov = json.load(open(os.path.expanduser(os.path.expandvars(src)))).get("provider", {})
-    if provider not in prov:
-        sys.exit(f"{provider} is not in {src}; EXTERNAL_REVIEW_MODEL={MODEL}")
+    providers = {}
+    if os.path.exists(os.path.expanduser(os.path.expandvars(src))):
+        providers = json.load(open(os.path.expanduser(os.path.expandvars(src)))).get("provider", {})
     cfg = {"$schema": "https://opencode.ai/config.json", "autoupdate": False, "share": "disabled",
-           "provider": {provider: prov[provider]}, "model": MODEL, "permission": READ_ONLY,
-           "mcp": {}, "agent": {"auditor": {"mode": "primary", "model": MODEL, "steps": MAX_STEPS,
-                                            "description": "External read-only reviewer",
-                                            "permission": READ_ONLY}}}
+           "model": MODEL, "permission": READ_ONLY, "mcp": {},
+           "agent": {"auditor": {"mode": "primary", "model": MODEL, "steps": MAX_STEPS,
+                                 "description": "External read-only reviewer",
+                                 "permission": READ_ONLY}}}
+    # A provider defined in the config (with its key) gets its own private
+    # data dir. A built-in provider (opencode-go) keeps the person's
+    # opencode data store, where its registration lives; the config, the
+    # agent and the tools are still ours, and the environment is clean.
+    if provider in providers:
+        cfg["provider"] = {provider: providers[provider]}
+        data = f"{base}/data"
+    else:
+        data = E.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
     os.makedirs(f"{base}/cfg/opencode", exist_ok=True)
-    os.makedirs(f"{base}/data", exist_ok=True)
+    os.makedirs(data, exist_ok=True)
     with open(f"{base}/cfg/opencode/opencode.json", "w") as f:
         json.dump(cfg, f, indent=1)
     return {"HOME": E["HOME"], "PATH": E["PATH"], "USER": E.get("USER", ""), "LANG": "C.UTF-8",
-            "XDG_CONFIG_HOME": f"{base}/cfg", "XDG_DATA_HOME": f"{base}/data",
+            "XDG_CONFIG_HOME": f"{base}/cfg", "XDG_DATA_HOME": data,
             "AWS_PROFILE": E.get("EXTERNAL_AWS_PROFILE", "bedrock"),
             "AWS_REGION": E.get("AWS_REGION", "eu-central-1"), "AWS_SDK_LOAD_CONFIG": "1"}
 
@@ -122,7 +131,8 @@ def run_review(rdir, snap, phase, step, prompt, key):
             continue
         if e.get("type") == "text":
             texts.append(e.get("part", {}).get("text", ""))
-    shutil.rmtree(f"{base}/data", ignore_errors=True)
+    if os.path.isdir(f"{base}/data"):
+        shutil.rmtree(f"{base}/data", ignore_errors=True)
     reply = "\n".join(texts)
     for t in reversed(texts):
         for m in reversed(list(re.finditer(r"\{", t))):
