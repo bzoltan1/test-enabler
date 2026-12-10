@@ -209,6 +209,9 @@ decisions into the report:
     `%{_bindir}` and `%{_libexecdir}`, never a literal `/usr/bin`.
     Macros are not expanded in `Source` files: put a placeholder in the
     runner and `sed` it in `%install`.
+  - Point the tests at the installed libraries with
+    `LD_LIBRARY_PATH=%{_libdir}` in the runner when needed. Never
+    relink or chrpath a test binary to find the installed library.
   - No network, no root: the runtime gate runs as an unprivileged user
     without network. Tests that need root or network are skipped by
     name, with the reason.
@@ -233,15 +236,21 @@ decisions into the report:
 - Size. Prune data and directories of tests you do not ship, and their
   reference data in the same loop (ImageMagick left `t/reference/ttf`,
   1.6 MB, behind). Report the installed size of the `-tests` RPM.
-- Build-tree binaries. Strip RUNPATH that points at the build tree
-  (`chrpath -d`, `BuildRequires: chrpath`) and check with `readelf -d`
-  that the installed library is used. Do not ship test binaries that
-  compile in a source path (`SOURCE_DIR`) without a runtime override
-  (tiff `test_ifd_loop_detection`, `test_RGBAImage`).
+- Build-tree RPATH, no manual linking. Do not chrpath, patchelf or
+  relink shipped test ELFs by hand, and do not call gcc/ld in the spec.
+  Build the tests so the installed binaries carry no build-tree
+  RPATH/RUNPATH: use the build system option (`-DCMAKE_SKIP_BUILD_RPATH=ON`,
+  meson `build_rpath=`/`install_rpath=`, autotools `--disable-rpath`), and
+  set `LD_LIBRARY_PATH` to `%{_libdir}` in the runner so the installed
+  library is used. Check with `readelf -d` that no build path remains.
+  If the build system cannot avoid a build RPATH, that is `needs_upstream`
+  (or a small test-only patch), not a manual relink. Do not ship test
+  binaries that compile in a source path (`SOURCE_DIR`) without a runtime
+  override (tiff `test_ifd_loop_detection`, `test_RGBAImage`).
 - Expected binaries. Take the list from the build system where you can
   (the cmake or automake test list), so an upstream rename does not
   silently drop a test. A missing expected binary fails the build.
-- New BuildRequires (chrpath, a test helper library) must not create a
+- New BuildRequires (a test helper library) must not create a
   build cycle. If the package is itself in the build root of the new
   dependency, stop as `blocked` with the cycle evidence.
 - Two kinds of source change. A small, reviewable test-only patch that only
@@ -441,6 +450,8 @@ Example: openexr compiled `ILM_IMF_TEST_IMAGEDIR` from the source tree
   failure). Every skip is named, commented and counted.
 - Do not claim a count you did not read in a `runtime-test` log.
 - Do not ship the build tree. Do not gut the suite.
+- Never chrpath, patchelf or relink a shipped test binary; use the build
+  system's RPATH options and `LD_LIBRARY_PATH` at runtime instead.
 - Never accept, decline, merge or approve requests or PRs, including
   your own.
 - When the work is impossible, blocked or needs upstream, say so in the

@@ -64,9 +64,14 @@ broke, and what the runtime gate must prove.
   differ in error messages and behaviour; distribution patches change output.
 - **Test data must ship.** Fixtures, images, references that live in a separate
   repo or are git LFS are a blocker; quantify how many tests use them first.
-- **RPATH/LD_LIBRARY_PATH.** Build-tree test binaries may resolve the build
-  libtiff/libfoo. Ensure they use the installed library (strip RPATH, or set
-  `LD_LIBRARY_PATH` in the runner) and verify in the runtime test.
+- **RPATH/LD_LIBRARY_PATH, no manual linking.** Build-tree test binaries may
+  resolve the build libtiff/libfoo. Do not chrpath, patchelf or relink them by
+  hand. Build with the project option that skips the build RPATH
+  (`-DCMAKE_SKIP_BUILD_RPATH=ON`, meson `build_rpath`/`install_rpath`,
+  autotools `--disable-rpath`) and set `LD_LIBRARY_PATH` to `%{_libdir}` in the
+  runner; verify with `readelf -d` that no build path remains and the runtime
+  test loads the installed lib. If the build system cannot avoid a build
+  RPATH, classify as needs_upstream or carry a small test-only patch.
 - **`%{_libdir}` is not expanded in `Source` files.** Use a placeholder and sed
   it in `%install` (doubled `%%` in the sed pattern).
 
