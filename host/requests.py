@@ -167,7 +167,9 @@ def asked_by(r):
 
 def obs_request(url, with_builds=True):
     host, rid = re.search(r"https?://([^/]+)/request/show/(\d+)", url).groups()
-    api = "https://api.opensuse.org" if host == "build.opensuse.org" else E.get("IBS_API")
+    # build.opensuse.org and api.opensuse.org are both public OBS; any other
+    # host is the internal IBS.
+    api = "https://api.opensuse.org" if host.endswith("opensuse.org") else E.get("IBS_API")
     if not api:
         return {"url": url, "verdict": "UNKNOWN", "why": "IBS_API not set"}
     chain, x = [rid], osc_xml(api, f"/request/{rid}?withfullhistory=1")
@@ -332,6 +334,12 @@ def collect(pkgs):
         except Exception:
             continue
         for u in urls:
+            # report.json may store a plain URL or a dict (type/url/id/...).
+            if isinstance(u, dict):
+                u = u.get("url") or (f"https://build.opensuse.org/request/show/{u['id']}"
+                                     if u.get("id") else None)
+            if not u:
+                continue
             items.append((pkg, phase, str(u).split()[0]))
     return items
 
@@ -409,10 +417,14 @@ def main():
           "| verdict | package | phase | request | state | reviews | why |", "|---|---|---|---|---|---|---|"]
     for r in out:
         revs = ", ".join(f"{x['by']}:{x['state']}" for x in r.get("reviews", [])) or "-"
-        chain = f" (supersedes {', '.join(r['chain'][:-1])})" if len(r.get("chain", [])) > 1 else ""
+        chain, disp = "", r["url"]
+        if len(r.get("chain", [])) > 1:
+            # Followed a supersede chain: show the live request, note the old.
+            disp = re.sub(r"/request/show/\d+", f"/request/show/{r['chain'][-1]}", disp)
+            chain = f" (supersedes {', '.join(r['chain'][:-1])})"
         label = ("MAINTAINER" if r.get("asked_maintainer") else "ACTION"
                  if r.get("asked_comments") or r.get("asked_reviews") else r["verdict"])
-        print(f"{label:10} {r['package']:14} {r['phase']:7} {r['url']}{chain}")
+        print(f"{label:10} {r['package']:14} {r['phase']:7} {disp}{chain}")
         print(f"{'':8} state {r.get('state', '?')}; reviews: {revs}")
         if r.get("builds", {}).get("counts"):
             pre = r["builds"].get("pre_existing")
