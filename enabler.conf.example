@@ -100,9 +100,27 @@ BUILD_WAIT_HOURS=6
 TARGET_GRACE_HOURS=3
 BUILD_CHURN_LIMIT=3
 # Host-wide cap on concurrent KVM builds across all containers. The agents
-# can run many; builds queue for a slot. 2 or 3 is right for a 16 core,
-# 58 GB host. 0 disables the cap.
-BUILD_SLOTS=2
+# can run many; builds queue for a slot. One build at a time is the safe
+# default on a laptop; raise it on a build server. 0 disables the cap.
+BUILD_SLOTS=1
+# --- resource caps (laptop / shared host) ------------------------------
+# At most MAX_JOBS package containers run at once, host-wide (both modes).
+# run.sh starts MAX_JOBS and waits for one to exit before starting the next,
+# so `run.sh a b c d e f` never oversubscribes the machine. 0 disables it.
+MAX_JOBS=2
+# cgroup caps per container. The KVM build VM runs inside CONTAINER_MEMORY,
+# so BUILD_MEMORY must stay below it or the build is OOM-killed, and
+# BUILD_JOBS should stay near CONTAINER_CPUS. memory-swap equals memory by
+# default, so a runaway build hits the limit instead of thrashing swap.
+# Rootless podman needs the cpu and memory controllers delegated to the
+# user slice. CONTAINER_CAPS=auto probes once and falls back to MAX_JOBS
+# and BUILD_SLOTS when they are not; on probes and uses them unconditionally
+# (fails if unavailable); off disables the cgroup caps.
+CONTAINER_CAPS=auto
+CONTAINER_CPUS=2
+CONTAINER_MEMORY=10g
+BUILD_MEMORY=6144
+BUILD_JOBS=3
 # Keep a successful KVM build root for debugging. Failed roots are always
 # kept for debugfs. 0 removes green roots immediately.
 KEEP_BUILD_ROOT=0

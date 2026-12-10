@@ -3,8 +3,11 @@
 
 host/status.sh parses --mode, merges progress.md, then runs this. A run
 counts as done when state.json has "finished", or the container exited.
-Task directories (_curator, _self-review) are not packages and are
-skipped; host/costs.py still prices them.
+A run whose state.json still says "running" but whose container is gone
+or exited is shown as stopped/interrupted, not running: the recorded
+phase is not the same as a live container. Task directories (_curator,
+_self-review) are not packages and are skipped; host/costs.py still
+prices them.
 """
 import glob
 import json
@@ -76,10 +79,16 @@ def rows_for(now, cs):
         c = cs.get(pkg, {})
         if done is None and c.get("State") == "exited" and c.get("ExitedAt"):
             done = datetime.fromtimestamp(c["ExitedAt"], tz=timezone.utc)
+        # A live container is the only proof a run is actually running; the
+        # recorded phase status alone can be stale after a killed container.
+        alive = done is None and c.get("State") in ("running", "created", "paused")
 
         def phase(n):
             x = ph.get(n, {})
-            return (f"{n}:{label(x.get('outcome') or x.get('status', '-'), x.get('reason', ''))} "
+            status = x.get('outcome') or x.get('status', '-')
+            if not alive and status == 'running':
+                status = 'stopped'
+            return (f"{n}:{label(status, x.get('reason', ''))} "
                     f"steps={','.join(x.get('steps_done', []))} "
                     f"rev={x.get('review_round', 0)} obs={x.get('obs_round', 0)}")
 
@@ -90,8 +99,9 @@ def rows_for(now, cs):
             return f"{secs // 3600:02d}:{secs % 3600 // 60:02d}"
 
         started = parse_ts(s.get("started"))
-        rows.append({"running": 0 if done else 1, "sort": done or now, "pkg": pkg,
-                     "outcome": label(s.get("outcome", "running"), s.get("reason", "")),
+        rows.append({"running": 0 if done else 1, "alive": alive, "sort": done or now, "pkg": pkg,
+                     "outcome": label(s.get("outcome") or ("running" if alive else "stopped"),
+                                      s.get("reason", "")),
                      "day": (done or started).astimezone().strftime("%Y-%m-%d")
                             if (done or started) else "-",
                      "dur": dur(started, done or now),
@@ -105,18 +115,22 @@ def main():
     rows = rows_for(now, containers())
     if not rows:
         return
-    rows.sort(key=lambda r: (r["running"], r["sort"], r["pkg"]))
+    # done first, then stopped/interrupted, then actually running.
+    rows.sort(key=lambda r: (0 if not r["running"] else (1 if not r["alive"] else 2),
+                             r["sort"], r["pkg"]))
     pw = max(len(r["pkg"]) for r in rows)
     ow = max(len(r["outcome"]) for r in rows)
     print(f'{"package":<{pw}}  {"outcome":<{ow}}  {"done":<10}  {"age":<5}  '
           "factory phase | sle phase  calls")
     print(f'{"-" * pw}  {"-" * ow}  {"-" * 10}  {"-" * 5}  {"-" * 13}   {"-" * 9}  {"-" * 5}')
-    running = False
+    last = None
     for r in rows:
-        if r["running"] and not running:
+        grp = "done" if not r["running"] else ("running" if r["alive"] else "stopped")
+        if grp != last and grp != "done":
             print()
-            print("running")
-            running = True
+            print("running" if grp == "running"
+                  else "stopped / interrupted (no running container)")
+        last = grp
         print(f'{r["pkg"]:<{pw}}  {r["outcome"]:<{ow}}  {r["day"]:<10}  {r["dur"]:<5}  '
               f'{r["factory"]} | {r["sle"]}  calls={r["calls"]}')
 

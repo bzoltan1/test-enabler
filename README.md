@@ -141,9 +141,11 @@ Host:
 | CPU arch | x86_64 (the build VM and the opencode binary) |
 | podman | rootless, 4.3 or newer (`--userns=keep-id:uid=`); tested with 6.0.2 |
 | KVM | `/dev/kvm` readable and writable by the user (kvm group); no privileged container |
-| CPU | 4 per parallel container (`BUILD_JOBS`, default 4) |
-| RAM | `BUILD_MEMORY` (default 8 GB) plus about 1.5 GB for the agent, per container that is building. `BUILD_SLOTS` (default 2) caps concurrent builds across all containers on the host, so you can run more agents than build slots. With 58 GB, 3 concurrent builds at 8 GB is the safe peak |
-| CPU | `BUILD_SLOTS` × `BUILD_JOBS` should stay at or below the core count. 3 slots at 4 jobs fits 16 cores |
+| jobs | `MAX_JOBS` (default 2) caps how many package containers run at once, host-wide across both modes. `run.sh a b c ...` starts that many and waits for one to exit before starting the next, so a batch never oversubscribes the host. 0 disables the gate |
+| CPU | each container is capped at `CONTAINER_CPUS` (default 2); the build VM uses `BUILD_JOBS` (default 3), which should stay near `CONTAINER_CPUS` |
+| RAM | each container is capped at `CONTAINER_MEMORY` (default 10 GB), memory-swap equal to memory so a build cannot thrash swap; the build VM uses `BUILD_MEMORY` (default 6144 MB), which must stay under `CONTAINER_MEMORY`. `BUILD_SLOTS` (default 1) caps concurrent builds across all containers on the host, so you can run more agents than builds |
+| host sizing | on a laptop keep `BUILD_SLOTS=1`, `MAX_JOBS=2`. On a build server raise `BUILD_SLOTS`, `MAX_JOBS` and `CONTAINER_CPUS`; `BUILD_SLOTS × BUILD_JOBS` and `MAX_JOBS × CONTAINER_CPUS` should stay at or below the core count |
+| cgroup caps | `--cpus`/`--memory` need the cpu and memory controllers delegated to the user slice. Rootless podman on some hosts cannot set them; `CONTAINER_CAPS=auto` then skips them (cache in `results/.cgroup-caps` — delete it after fixing delegation) and the gate and build limits alone apply |
 | disk | 3.4 GB image + up to `BUILD_DISK_MB` (default 20 GB) + a few GB of package cache and checkouts per running container. A green build root is removed after each build; failed roots are kept for debugging and removed when the run ends |
 | tools | python3, curl, ssh-keygen (setup checks) |
 | network | api.opensuse.org, src.opensuse.org, registry.opensuse.org, github.com (opencode release), the model endpoints, Bugzilla, and the internal hosts in `enabler.conf` (`IBS_API`, `IBS_GITEA`, `INTERNAL_CA_REPO`), which usually need the company network or VPN |
@@ -185,6 +187,7 @@ Typical runs on the first packages:
 ```bash
 host/next-packages.sh 5         # next packages without a result (list_status valid/weak)
 host/run.sh dovecot gvfs        # one container per package
+host/drive.sh                   # keep MAX_JOBS running: resume interrupted, then next
 host/status.sh                  # overview (also merges progress.md)
 host/requests.sh --open         # human review / build status of the agents' requests and PRs
 podman logs -f te-dovecot       # orchestrator log
@@ -196,6 +199,15 @@ host/build-skills.sh            # rebuild skills/ from the source (see below)
 Redeploy a package with `podman rm te-<pkg>` and then `host/run.sh <pkg>`.
 The run resumes from `results/<pkg>/state.json`. For a clean restart, also
 run `rm -rf results/<pkg>; podman volume rm te-work-<pkg>`.
+
+`host/drive.sh [concurrency] [hours]` is the unattended supervisor. It keeps
+`concurrency` package containers running (default `MAX_JOBS`) by resuming
+interrupted runs first (a `state.json` whose phase still says running but whose
+container is gone), then pulling the next candidates from the list with
+`next-packages.sh`. `hours 0` (default) runs until nothing is interrupted, the
+list is exhausted and nothing runs. It lowers the cap when memory or disk is
+tight, logs to `results/drive.log`, and stops at the time budget. Run it under
+`setsid nohup host/drive.sh --mode functional >/dev/null 2>&1 &` or in tmux.
 
 ## Modes: unit tests or functional tests
 
@@ -667,8 +679,11 @@ changes. Their providers must be in `OPENCODE_CONFIG`; rerun
 | REVIEW_ROUNDS | 4 | review rounds per phase |
 | OBS_ROUNDS | 2 | OBS/IBS build fix rounds per phase (3 builds with the first) |
 | WALL_HOURS | 24 | total time per package |
-| BUILD_MEMORY / BUILD_JOBS | 8192 / 4 | build VM size |
-| BUILD_SLOTS | 2 | host-wide concurrent build cap, shared through `/results/.build-slots` |
+| BUILD_MEMORY / BUILD_JOBS | 6144 / 3 | build VM size; keep BUILD_MEMORY under CONTAINER_MEMORY |
+| BUILD_SLOTS | 1 | host-wide concurrent build cap, shared through `/results/.build-slots` |
+| MAX_JOBS | 2 | host-wide cap on running package containers (both modes); run.sh waits for a slot before the next start; 0 disables it |
+| CONTAINER_CAPS | auto | auto probes once whether the cpu/memory controllers are delegated to the user slice; on uses them unconditionally; off disables them. When unavailable, MAX_JOBS and BUILD_SLOTS still bound the load |
+| CONTAINER_CPUS / CONTAINER_MEMORY | 2 / 10g | cgroup caps per container; memory-swap defaults to CONTAINER_MEMORY (no swap growth). Need delegated cgroup controllers. `CPUS`/`MEMORY` are aliases |
 | BUILD_DISK_MB | 20000 | build VM disk; the worker can rerun one build with more |
 | KEEP_BUILD_ROOT | 0 | keep a successful build root for debugging; failed roots are always kept |
 | SHADOW_REVIEWERS | empty | extra reviewer models for comparison (see above) |
@@ -679,7 +694,6 @@ changes. Their providers must be in `OPENCODE_CONFIG`; rerun
 | BUILD_WAIT_HOURS | 6 | end the build observation after this, report the rest as pending |
 | TARGET_GRACE_HOURS | 3 | give up on one target that is not final after this |
 | BUILD_CHURN_LIMIT | 3 | give up on a target that rebuilds this often with unchanged sources |
-| CPUS / MEMORY | unset | cgroup limits (need delegated cgroup controllers) |
 | STATUSES (next-packages.sh) | valid weak_reference | which list rows to pick |
 | ENABLER_MODE (or `--mode`) | unit | unit or functional, see "Modes" |
 | ALLOW_CROSS_MODE | 0 | start a package although the other mode's container for it runs |
