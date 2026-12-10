@@ -140,3 +140,36 @@ project, this mode's projects are
 - Do not oversell coverage: say what the tests exercise, not more.
 - Remove what cannot run instead of faking the environment (grub2 EFI
   tests). One sentence like "the tests need no network" is enough.
+
+### Maintainer pushback: recurring concerns and the answers (2026-12-10)
+The same objections return on -tests packages (libidn, libmspack, taglib).
+Have the answer in the request, not after a rejection.
+- Same suite twice (in %check and again at runtime) causes flaky-test,
+  skip-list and config drift. A real risk. The -tests subpackage is opt-in,
+  nothing depends on it, and it runs in a different environment than the OBS
+  build and upstream CI. Keep the runner's skip list in sync with %check, and
+  fix or skip by name; never hide a failure.
+- More maintenance. Real. I own it; a fix or revert is a small follow-up SR;
+  it is opt-in.
+- Upstream did not intend the tests installed. Then `needs_upstream`. Do not
+  force it with a patch that only adds install rules or removes build paths
+  (taglib). Building `check_PROGRAMS` the normal build already produces
+  (pattern E) is still fine.
+- Do not hand-link or relink. Adopted: build-system RPATH options plus
+  `LD_LIBRARY_PATH` in the runner; never chrpath/patchelf/relink/gcc (libidn,
+  libmspack).
+- Do not hand-strip symbols. Valid: a hand strip can leave empty or incorrect
+  -debuginfo and unstripped-symbol rpmlint warnings. Stripping is still
+  allowed for now; prefer letting RPM auto-strip and check the
+  -debuginfo/rpmlint result.
+- "Same tests, just more times." Say once what is different: opt-in install
+  for users and QE, a non-OBS environment, and other distributions ship more
+  -tests. Then accept it is the maintainer's call.
+
+Response discipline that worked: acknowledge the concern, give one concrete
+fact, state the commitment, and do not argue the same point twice. When a
+maintainer cites an unwritten guideline, ask where it is documented and add it
+to these lessons and the packaging skill; that is how the no-manual-linking
+rule was adopted. Maintainers reject on content, not on the LLM, so fix the
+content. A maintainer who still declines is within their rights; thank them
+and stop.

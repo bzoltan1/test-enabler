@@ -26,6 +26,11 @@ the wording freely; the reviewer checks replies against this file.
   same tree that is already built; it adds no service, no setuid file and
   nothing that runs unless someone runs the test command.
 
+- The runtime run is a different environment than the OBS build and
+  upstream CI; it is not only openQA.
+- Other Linux distributions ship more -tests packages, for the same
+  reason.
+
 ## How to answer
 - Never mention a queue, a campaign or that we do this across many
   packages. The maintainer sees one request.
