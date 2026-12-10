@@ -452,6 +452,13 @@ Example: openexr compiled `ILM_IMF_TEST_IMAGEDIR` from the source tree
 - Do not ship the build tree. Do not gut the suite.
 - Never chrpath, patchelf or relink a shipped test binary; use the build
   system's RPATH options and `LD_LIBRARY_PATH` at runtime instead.
+- Do not force tests upstream does not install. If shipping the suite
+  needs a patch that only adds install rules or removes build paths for
+  test programs upstream deliberately leaves uninstalled (for example a
+  tests multibuild flavor that runs them at build time and discards the
+  binaries), set `needs_upstream` with the evidence and stop. Installing
+  `check_PROGRAMS` that the normal build already produces (pattern E)
+  is still fine.
 - Never accept, decline, merge or approve requests or PRs, including
   your own.
 - When the work is impossible, blocked or needs upstream, say so in the
