@@ -598,12 +598,23 @@ discover a missing target on their own."""
             problems.append("'pushback' is missing. Read the package's past requests "
                             "and their review comments and list the concerns a "
                             "maintainer may have, with evidence and an answer.")
+        def _pathfile(v):
+            # Workers sometimes write {"file": ..., "result": ...} for
+            # payload_check instead of a bare path. Accept that shape.
+            if isinstance(v, dict):
+                v = v.get("file") or v.get("path")
+            return v
+
         for k in ("diff_file", "payload_check", "tests_filelist"):
-            f = rep.get(k)
-            if f and not os.path.exists(f):
+            f = _pathfile(rep.get(k))
+            if not f:
+                continue
+            if not isinstance(f, str):
+                problems.append(f"{k} must be a path string or a dict with 'file'")
+            elif not os.path.exists(f):
                 problems.append(f"{k} {f} does not exist")
-        pc = rep.get("payload_check")
-        if pc and os.path.exists(pc):
+        pc = _pathfile(rep.get("payload_check"))
+        if isinstance(pc, str) and pc and os.path.exists(pc):
             txt = open(pc, errors="replace").read()
             if not (re.search(r"^==+ \S", txt, re.M) or
                     re.search(r"^no other subpackages\b", txt, re.M | re.I)):
