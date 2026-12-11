@@ -449,6 +449,10 @@ Example: openexr compiled `ILM_IMF_TEST_IMAGEDIR` from the source tree
 - Never mask a failure (`|| :`, `|| true`, a runner that exits 0 on
   failure). Every skip is named, commented and counted.
 - Do not claim a count you did not read in a `runtime-test` log.
+- One `.changes` entry per change. When you rework a change that is
+  not accepted yet, amend the existing top entry; never append a
+  second entry. The request must add exactly one entry relative to
+  the devel package.
 - Do not ship the build tree. Do not gut the suite.
 - Never chrpath, patchelf or relink a shipped test binary; use the build
   system's RPATH options and `LD_LIBRARY_PATH` at runtime instead.

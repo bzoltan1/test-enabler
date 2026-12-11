@@ -61,6 +61,8 @@ project, this mode's projects are
   refuses a plain edit, so amend the top entry with `--amend-top` and the
   entry author. `.changes` lines are 67 columns; `osc vc -m` adds its own
   bullet.
+- A rework of an unaccepted change amends the existing top entry;
+  the request must add exactly one entry, never a second one.
 - `source_validator` rejects an untracked source and a malformed date.
   `osc add` new files before spending a build. Use `osc service run
   source_validator`, never `runall`; in a scmsync tree run
