@@ -188,6 +188,7 @@ Typical runs on the first packages:
 host/next-packages.sh 5         # next packages without a result (list_status valid/weak)
 host/run.sh dovecot gvfs        # one container per package
 host/drive.sh                   # keep MAX_JOBS running: resume interrupted, then next
+host/reviewers.sh dovecot       # who will review a submit request for a package
 host/status.sh                  # overview (also merges progress.md)
 host/requests.sh --open         # human review / build status of the agents' requests and PRs
 podman logs -f te-dovecot       # orchestrator log

@@ -87,6 +87,11 @@ for pkg in "$@"; do
     echo "$name: not started, $other (the other mode) is running on $pkg" >&2
     continue
   fi
+  # Record who will review this package before the job starts. Best effort:
+  # the OBS API can be slow, so bound it and never block the run on it.
+  mkdir -p "$RESULTS/$pkg"
+  timeout 30 "$here/host/reviewers.py" "$pkg" \
+    >"$RESULTS/$pkg/reviewers.txt" 2>/dev/null || true
   mode_mounts "$pkg"
   # Host-wide job gate: wait until fewer than MAX_JOBS enabler containers
   # run, then start under the deploy lock so two run.sh invocations cannot
