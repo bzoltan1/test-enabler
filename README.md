@@ -189,6 +189,7 @@ host/next-packages.sh 5         # next packages without a result (list_status va
 host/run.sh dovecot gvfs        # one container per package
 host/drive.sh                   # keep MAX_JOBS running: resume interrupted, then next
 host/reviewers.sh dovecot       # who will review a submit request for a package
+host/sync-tests-version.sh devel:tools:compiler/re2c-tests  # bump a standalone -tests package to upstream
 host/status.sh                  # overview (also merges progress.md)
 host/requests.sh --open         # human review / build status of the agents' requests and PRs
 podman logs -f te-dovecot       # orchestrator log
