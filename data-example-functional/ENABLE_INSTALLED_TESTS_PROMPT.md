@@ -489,3 +489,8 @@ them the same way every time.
 - A policy block that stops many packages belongs in the devel project or a
   mailing list, not in per package comments. Respect a final project decision,
   but one maintainer's preference is not a project decision.
+- The maintenance cost is real. Packages exist for users first, and enabling
+  tests for QE adds load that lands on the maintainer. Offer concrete support,
+  a quick fix or a named skip or a revert, being reachable, and owning the test
+  package if they prefer. The willingness to carry the cost is part of the
+  answer, not a slogan.

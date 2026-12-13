@@ -19,6 +19,27 @@ ask for a project level decision. Do not give up valid coverage just to end
 the conversation, and do not treat one maintainer's preference as the
 project's policy.
 
+## The maintainer's real point: packages serve more than their primary use
+No written policy says a package must also serve QE workflows and QE
+standards. Packages exist for users first, and a maintainer is justified in
+asking why they should carry a second purpose. But a distribution does
+benefit when packages also serve QE and openQA, and that is a legitimate
+expectation, not a favour. The honest consequence is that the extra use adds
+build load, flaky-test maintenance and support work, and that cost lands on
+the maintainer.
+
+So do not ask for the second purpose and leave the cost with them. Say plainly
+that QE carries it:
+- QE fixes or disables a broken test quickly, with a skip that names the
+  reason, or reverts the change.
+- QE is reachable for build time failures caused by the tests.
+- QE is willing to own the test packaging where the maintainer prefers, for
+  example the separate QE owned package.
+- QE keeps the tests and the skip list in sync with %check.
+
+This willingness, stated plainly, is what makes the request credible. It is
+also a real answer to the maintenance concern, not a slogan.
+
 ## Response discipline (what worked)
 - Answer each objection once, with one concrete fact and the commitment. Do
   not re-argue the same point.
