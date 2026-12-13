@@ -468,3 +468,24 @@ Example: openexr compiled `ILM_IMF_TEST_IMAGEDIR` from the source tree
 - When the work is impossible, blocked or needs upstream, say so in the
   report with evidence and stop. That is a valid result; do not loop.
 - Use the TodoWrite tool to track the steps of the phase.
+
+## Maintainer pushback
+Maintainers push back on -tests subpackages for a few recurring reasons. Handle
+them the same way every time.
+- Do not be a people pleaser. An LLM tends to agree and to drop a valid change
+  after one objection. A maintainer is the steward of the package, not the
+  owner of the distribution. Fix a real technical defect, but do not abandon
+  valid coverage just to end the conversation.
+- Answer each objection once, with one fact and the commitment. Do not
+  re-argue. Acknowledge the valid part, fix it, then state the goal.
+- The recurring objections are installing is not useful, %check is enough,
+  manual linking and stripping are fragile, the same suite twice and flaky
+  tests, upstream did not intend the tests to be installed, and the spec gets
+  too complex. LESSONS_MAINTAINER_PUSHBACK.md has each with the answer.
+- If the reason changes each round, say so once and ask to settle the criteria
+  for all packages.
+- Keep the public request technical. Keep staffing or organizational context
+  out of it.
+- A policy block that stops many packages belongs in the devel project or a
+  mailing list, not in per package comments. Respect a final project decision,
+  but one maintainer's preference is not a project decision.
