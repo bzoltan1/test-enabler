@@ -1,0 +1,162 @@
+priority_rank,package,tests_binary,sle,bug_sensitivity,coverage_pct,round2,pattern,runner_prints_pass,runner,notes
+1,postgresql18,postgresql18-test,15-SP7 16.0/16.1,305,,no,legacy,n/a,files under /usr/lib/postgresql18/test,family also: postgresql17-test postgresql16-test postgresql15-test postgresql14-test postgresql-test postgresql19-test
+2,python313-core,python313-testsuite,15-SP7 16.0/16.1,266,,no,legacy,n/a,python3.13 -m test,family also: python314-testsuite python311-testsuite python316-testsuite python315-testsuite python312-testsuite python310-testsuite
+3,samba,samba-test,15-SP7 16.0/16.1,222,,no,legacy,n/a,"/usr/bin/gentest, /usr/bin/locktest",
+4,mariadb,mariadb-test,15-SP7 16.0/16.1,185,,no,legacy,n/a,"/usr/bin/mariadb-client-test, /usr/bin/mariadb-client-test-embedded",
+5,busybox,busybox-testsuite,15-SP7 16.0/16.1,173,,no,legacy,n/a,/usr/share/busybox/testsuite,
+6,crmsh,crmsh-test,15-SP7 16.0/16.1,135,,no,legacy,n/a,files under /usr/share/crmsh/tests,
+7,gstreamer-plugins-bad,gstreamer-plugins-bad-tests,15-SP7 16.0/16.1,43,1.8,yes,contract,yes,/usr/libexec/gstreamer-plugins-bad-tests/run,"devel SR/PR 1404127 accepted; needs: network,hardware,systemd"
+8,openvswitch,openvswitch-test,15-SP7 16.0/16.1,43,,no,legacy,n/a,"/usr/bin/ovs-l3ping, /usr/bin/ovs-pcap",
+9,pcp,pcp-testsuite,15-SP7 16.0/16.1,40,,no,legacy,n/a,/usr/libexec/pcp/stash/testsuite,
+10,sudo,sudo-test,15-SP7 16.0/16.1,32,,no,legacy,n/a,"files under /usr/share/sudo, /usr/share/sudo/tests",
+11,gstreamer-plugins-base,gstreamer-plugins-base-tests,15-SP7 16.0/16.1,27,2.2,yes,contract,yes,/usr/libexec/gstreamer-plugins-base-tests/run,"devel SR/PR 1404394 accepted; needs: hardware,systemd"
+12,libevent,libevent-tests,15-SP7 16.0/16.1,25,52.0,yes,contract_nopass,no,/usr/libexec/libevent-tests/run,devel SR/PR 1404273 accepted; needs: network
+13,libgphoto2,libgphoto2-tests,15-SP7 16.0/16.1,25,22.8,yes,contract_nopass,no,/usr/libexec/libgphoto2-tests/run,"devel SR/PR 1404493 accepted; needs: hardware,systemd"
+14,tar,tar-tests,15-SP7 16.0/16.1,25,,no,legacy,n/a,/usr/lib64/tar/tests/testsuite,
+15,lvm2,lvm2-testsuite,15-SP7 16.0/16.1,21,,no,legacy,n/a,/usr/bin/lvm2-testsuite,
+16,openblas_openmp,openblas_openmp-tests,15-SP7 16.0/16.1,18,,no,legacy,n/a,"files under /usr/libexec/openblas-openmp, /usr/libexec/openblas-openmp/tests",family also: openblas_pthreads-tests openblas_serial-tests
+17,liblouis,liblouis-tests,15-SP7 16.0/16.1,17,,yes,contract_nopass,no,/usr/libexec/liblouis-tests/run,devel SR/PR 7 accepted
+18,pipewire,pipewire-tests,15-SP7 16.0/16.1,16,1.4,modified,gdtr,n/a,gnome-desktop-testing-runner pipewire-0.3,
+19,swtpm,swtpm-tests,15-SP7 16.0/16.1,15,78.0,yes,contract_nopass,no,/usr/libexec/installed-tests/swtpm/run,devel SR/PR 1405648 accepted; needs: systemd
+20,python-azure-agent,python-azure-agent-test,15-SP7 16.0/16.1,15,,no,legacy,n/a,files under /usr/lib/python3.13/site-packages,
+21,snapper,snapper-testsuite,15-SP7 16.0/16.1,14.0,,no,legacy,n/a,/usr/lib64/snapper/testsuite/setup-and-run-all,pre-existing subpackage
+22,zlib,zlib-testsuite,15-SP7 16.0/16.1,14,,no,legacy,n/a,/usr/libexec/zlib/testsuite,
+23,tpm2.0-tools,tpm2.0-tools-tests,15-SP7 16.0/16.1,13,,yes,contract_nopass,no,/usr/libexec/tpm2-tools-tests/run,"devel SR/PR 1405280 accepted; needs: hardware,dbus"
+24,fwupd,fwupd-tests,15-SP7 16.0/16.1,12,28.4,no,gdtr,n/a,gnome-desktop-testing-runner fwupd,
+25,firewalld,firewalld-test,15-SP7 16.0/16.1,10,,no,legacy,n/a,/usr/share/firewalld/testsuite,
+26,libmodulemd,libmodulemd-tests,15-SP7 16.0/16.1,9,84.0,yes,contract_nopass,no,/usr/libexec/libmodulemd-tests/run,devel SR/PR 1405017 accepted
+27,libical,libical-tests,15-SP7 16.0/16.1,9,31.2,yes,contract_nopass,no,/usr/libexec/libical-tests/run,devel SR/PR 1404688 accepted
+28,aide,aide-test,15-SP7 16.0/16.1,9,,no,legacy,n/a,/usr/bin/aide-test.sh,
+29,libexif,libexif-tests,15-SP7 16.0/16.1,9.0,,yes,contract,yes,/usr/libexec/libexif-tests/run,"devel SR/PR 1407869 accepted; needs: network,root"
+30,zstd,zstd-tests,15-SP7 16.0/16.1,9,0.0,yes,contract_nopass,no,/usr/libexec/zstd-tests/run,
+31,librsvg,librsvg-tests,15-SP7 16.0/16.1,8,94.0,yes,contract_nopass,no,/usr/libexec/librsvg-tests/run,
+32,file,file-tests,15-SP7 16.0/16.1,7,18.8,yes,contract_nopass,no,/usr/libexec/file-tests/run,devel SR/PR 1405067 accepted
+33,augeas,augeas-lense-tests,15-SP7 16.0/16.1,7,,no,legacy,n/a,files under /usr/share/augeas/lenses,
+34,protobuf-c,protobuf-c-tests,15-SP7 16.0/16.1,6,77.8,yes,contract,yes,/usr/libexec/protobuf-c-tests/run,needs: extra-build-deps
+35,SDL2,SDL2-tests,15-SP7 16.0,6,11.2,yes,contract_nopass,no,/usr/libexec/SDL2-tests/run,"devel SR/PR 3 accepted; needs: display,extra-build-deps"
+36,libqb,libqb-tests,15-SP7 16.0/16.1,6,,no,legacy,n/a,"files under /usr/lib64/libqb, /usr/lib64/libqb/tests",
+37,mercurial,mercurial-tests,15-SP7 16.0/16.1,6,,no,legacy,n/a,"files under /usr/share/mercurial, /usr/share/mercurial/tests",
+38,oqs-provider,oqs-provider-tests,15-SP7 16.0/16.1,6.0,,yes,contract,yes,/usr/libexec/oqs-provider-tests/run,devel SR/PR 1407925 accepted
+39,xdg-dbus-proxy,xdg-dbus-proxy-tests,15-SP7 16.0/16.1,6,,no,gdtr,n/a,gnome-desktop-testing-runner xdg-dbus-proxy,
+40,oath-toolkit,oath-toolkit-tests,15-SP7 16.0/16.1,5,99.2,yes,contract_nopass,no,/usr/libexec/oath-toolkit-tests/run,devel SR/PR 1405038 accepted; needs: root
+41,openscap,openscap-tests,15-SP7 16.0/16.1,5,,yes,contract_nopass,no,/usr/libexec/openscap-tests/run,"devel SR/PR 1407968 accepted; needs: dbus,network,systemd"
+42,libtheora,libtheora-tests,15-SP7 16.0/16.1,4,51.9,yes,contract_nopass,no,/usr/libexec/libtheora-tests/run,devel SR/PR 1404968 accepted
+43,hivex,hivex-tests,15-SP7 16.0/16.1,4,42.4,yes,contract_nopass,no,/usr/libexec/hivex-tests/run,devel SR/PR 1405002 accepted
+44,opencc,opencc-tests,15-SP7 16.0/16.1,4,23.8,yes,contract_nopass,no,/usr/libexec/opencc-tests/run,devel SR/PR 1405208 accepted
+45,graphviz,graphviz-tests,15-SP7 16.0/16.1,4,,yes,contract_nopass,no,/usr/libexec/graphviz-tests/run,devel SR/PR 1404505 accepted
+46,json-c,json-c-tests,15-SP7 16.0/16.1,4.0,,yes,contract,yes,/usr/libexec/json-c-tests/run,devel SR/PR 1407938 accepted; needs: userns
+47,libpsl,libpsl-tests,15-SP7 16.0/16.1,3,95.5,yes,contract_nopass,no,/usr/libexec/libpsl-tests/run,devel SR/PR 1405767 accepted
+48,inih,inih-tests,15-SP7 16.0/16.1,3,,yes,contract_nopass,no,/usr/libexec/inih-tests/run,devel SR/PR 1405329 accepted
+49,json-glib,json-glib-tests,15-SP7 16.0/16.1,3,,no,gdtr,n/a,gnome-desktop-testing-runner json-glib-1.0,
+50,psmisc,psmisc-tests,15-SP7 16.0/16.1,3,,yes,contract_nopass,no,/usr/libexec/psmisc-tests/run,devel SR/PR 1405886 accepted
+51,taglib,taglib-tests,15-SP7 16.0/16.1,2,87.3,yes,contract,yes,/usr/libexec/taglib-tests/run,devel SR/PR 1404967 accepted; needs: extra-build-deps
+52,fontconfig,fontconfig-tests,15-SP7 16.0/16.1,2,45.2,yes,contract_nopass,no,/usr/libexec/fontconfig-tests/run,devel SR/PR 1404960 accepted; needs: extra-build-deps
+53,gjs,gjs-tests,15-SP7 16.0/16.1,2,,no,gdtr,n/a,gnome-desktop-testing-runner gjs,
+54,libhugetlbfs,libhugetlbfs-tests,15-SP7 16.0/16.1,2,,no,legacy,n/a,files under /usr/lib64/libhugetlbfs,
+55,openmpi4-testsuite,openmpi4-testsuite,15-SP7 16.0/16.1,2.0,,no,legacy,n/a,,family also: openmpi5-testsuite openmpi6-testsuite
+56,libsamplerate,libsamplerate-tests,15-SP7 16.0/16.1,1,100.0,yes,contract_nopass,no,/usr/libexec/libsamplerate-tests/run,devel SR/PR 1405299 accepted
+57,zchunk,zchunk-tests,15-SP7 16.0/16.1,1,57.6,yes,contract_nopass,no,/usr/libexec/zchunk-tests/run,devel SR/PR 1405049 accepted
+58,SVT-AV1,SVT-AV1-tests,15-SP7 16.0/16.1,1,53.5,yes,contract_nopass,no,/usr/libexec/SVT-AV1-tests/run,devel SR/PR 4 accepted; needs: extra-build-deps
+59,appx-util,appx-util-tests,15-SP7 16.0/16.1,1.0,,yes,contract_nopass,no,/usr/libexec/appx-util-tests/run,devel SR/PR 1408112 accepted; needs: root
+60,gtksourceview4,gtksourceview4-tests,15-SP7 16.0/16.1,1,,no,gdtr,n/a,gnome-desktop-testing-runner gtksourceview-4,
+61,gtksourceview5,gtksourceview5-tests,15-SP7 16.0/16.1,1,,no,gdtr,n/a,gnome-desktop-testing-runner gtksourceview-5,
+62,ibus-hangul,ibus-hangul-tests,15-SP7 16.0/16.1,1,,yes,gdtr,n/a,gnome-desktop-testing-runner ibus-hangul,"devel SR/PR 1405834 accepted; needs: dbus,display"
+63,ibus-table,ibus-table-tests,15-SP7 16.0/16.1,1,,yes,gdtr,n/a,gnome-desktop-testing-runner ibus-table,"devel SR/PR 1405711 accepted; needs: display,dbus"
+64,libjcat,libjcat-tests,15-SP7 16.0/16.1,1,,no,gdtr,n/a,/usr/bin/gnome-desktop-testing-runner libjcat,created in an earlier round (Aug 2026)
+65,libjansson,libjansson-tests,15-SP7 16.0/16.1,0.0,100.0,yes,contract_nopass,no,/usr/libexec/libjansson-tests/run,devel SR/PR 1405048 accepted
+66,jsoncpp,jsoncpp-tests,15-SP7 16.0/16.1,0.0,96.2,yes,contract_nopass,no,/usr/libexec/jsoncpp-tests/run,devel SR/PR 1405732 accepted
+67,libdatrie,libdatrie-tests,15-SP7 16.0/16.1,0.0,91.4,yes,contract_nopass,no,/usr/libexec/libdatrie-tests/run,devel SR/PR 1405743 accepted
+68,libseccomp,libseccomp-tests,15-SP7 16.0/16.1,0.0,86.5,yes,contract_nopass,no,/usr/libexec/libseccomp-tests/run,devel SR/PR 9 accepted; needs: extra-build-deps
+69,rhash,rhash-tests,15-SP7 16.0/16.1,0.0,77.6,yes,contract_nopass,no,/usr/libexec/rhash-tests/run,devel SR/PR 1405360 accepted; needs: extra-build-deps
+70,libvorbis,libvorbis-tests,15-SP7 16.0/16.1,0.0,75.2,yes,contract_nopass,no,/usr/libexec/libvorbis-tests/run,devel SR/PR 1405026 accepted
+71,gc,gc-tests,15-SP7 16.0/16.1,0.0,67.5,yes,contract,yes,/usr/libexec/gc-tests/run,
+72,libvirt-glib,libvirt-glib-tests,15-SP7 16.0/16.1,0.0,51.4,yes,contract_nopass,no,/usr/libexec/libvirt-glib-tests/run,devel SR/PR 1405784 accepted
+73,oniguruma,oniguruma-tests,15-SP7 16.0/16.1,0.0,43.3,yes,contract_nopass,no,/usr/libexec/oniguruma-tests/run,devel SR/PR 1404377 accepted
+74,rcs,rcs-tests,15-SP7 16.0/16.1,0.0,33.3,yes,contract_nopass,no,/usr/libexec/rcs-tests/run,devel SR/PR 1405595 accepted
+75,libbsd,libbsd-tests,15-SP7 16.0/16.1,0.0,27.5,yes,contract,yes,/usr/libexec/libbsd-tests/run,devel SR/PR 1405050 accepted
+76,opus,opus-tests,15-SP7 16.0/16.1,0.0,25.7,yes,contract,yes,/usr/libexec/opus-tests/run,devel SR/PR 1404651 accepted
+77,upower,upower-tests,15-SP7 16.0/16.1,0.0,25.0,modified,gdtr,n/a,gnome-desktop-testing-runner -t 1800 upower,"devel SR/PR 1405609 accepted; needs: dbus,systemd,extra-build-deps"
+78,libxmlb,libxmlb-tests,15-SP7 16.0/16.1,0.0,0.5,no,gdtr,n/a,gnome-desktop-testing-runner libxmlb,
+79,geocode-glib,geocode-glib-tests,15-SP7 16.0/16.1,0.0,,no,gdtr,n/a,gnome-desktop-testing-runner geocode-glib-2,
+80,gfs2-utils,gfs2-utils-tests,15-SP7 16.0/16.1,0.0,,yes,contract_nopass,no,/usr/libexec/gfs2-utils-tests/run,devel SR/PR 1405882 accepted
+81,graphene,graphene-tests,15-SP7 16.0/16.1,0.0,,no,gdtr,n/a,gnome-desktop-testing-runner graphene-1.0,
+82,gspell,gspell-tests,15-SP7 16.0/16.1,0.0,,no,gdtr,n/a,gnome-desktop-testing-runner gspell-1,
+83,lz4,lz4-tests,15-SP7 16.0/16.1,0.0,,yes,contract_nopass,no,/usr/libexec/lz4-tests/run,devel SR/PR 3 accepted
+84,re2c-tests,re2c-tests,15-SP7 16.0/16.1,0.0,,yes,legacy,n/a,/usr/libexec/re2c-tests/run,
+85,virt-what,virt-what-tests,15-SP7 16.0/16.1,0.0,,yes,contract,yes,/usr/libexec/virt-what-tests/run,devel SR/PR 1405811 accepted
+86,salt-test,python313-salt-testsuite,15-SP7,273,,no,legacy,n/a,files under /usr/lib/python3.13/site-packages,
+87,libsoup2,libsoup2-tests,15-SP7,156,,no,gdtr,n/a,gnome-desktop-testing-runner libsoup-2.4,
+88,libstorage-ng,libstorage-ng-integration-tests,15-SP7,36,,no,legacy,n/a,"files under /usr/lib/libstorage-ng, /usr/lib/libstorage-ng/integration-tests",
+89,lkl,lkl-test,16.0/16.1,8,,no,legacy,n/a,"/usr/bin/cpfromfs, /usr/bin/cptofs",
+90,nbd,nbd-tests,16.0/16.1,8,,yes,contract,yes,/usr/libexec/nbd-tests/run,devel SR/PR 1404265 accepted; needs: network
+91,booth,booth-test,15-SP7,7,,no,legacy,n/a,"files under /usr/lib/ocf, /usr/lib/ocf/resource.d",
+92,pmix,pmix-test,15-SP7,5,,no,legacy,n/a,"files under /usr/libexec/pmix, /usr/libexec/pmix/test",
+93,gstreamer-devtools,gstreamer-devtools-tests,16.0/16.1,4,1.7,yes,contract_nopass,no,/usr/libexec/gstreamer-devtools-tests/run,devel SR/PR 1404646 accepted
+94,pkgconf,pkgconf-tests,16.0/16.1,3,83.9,yes,contract_nopass,no,/usr/libexec/pkgconf-tests/run,devel SR/PR 1405307 accepted; needs: extra-build-deps
+95,highway,highway-tests,16.0/16.1,2,20.3,yes,contract_nopass,no,/usr/libexec/highway-tests/run,devel SR/PR 4 accepted; needs: extra-build-deps
+96,SDL3,SDL3-tests,16.1,2,10.5,yes,legacy,n/a,/usr/libexec/SDL3-tests/run,"devel SR/PR 4 accepted; needs: display,extra-build-deps"
+97,dbus-broker,dbus-broker-tests,16.0/16.1,2,,yes,contract_nopass,no,/usr/lib/dbus-broker/tests/run,"devel SR/PR 3 accepted; needs: dbus,systemd"
+98,asciidoc,asciidoc-tests,15-SP7,1,,no,legacy,n/a,"files under /usr/libexec/asciidoc, /usr/libexec/asciidoc/test-generate-man",
+99,mcp-server-snapper,mcp-server-snapper-testsuite,16.0/16.1,1,,no,legacy,n/a,/usr/lib/mcp-server-snapper/testsuite,
+100,potrace,potrace-tests,15-SP7,0.0,80.0,yes,contract,yes,/usr/libexec/potrace-tests/run,devel SR/PR 1405597 accepted
+101,liboauth,liboauth-tests,15-SP7,0.0,53.8,yes,contract,yes,/usr/libexec/liboauth-tests/run,devel SR/PR 1405764 accepted
+102,bolt,bolt-tests,15-SP7,0.0,,modified,gdtr,n/a,gnome-desktop-testing-runner bolt,devel SR/PR 1406428 accepted
+103,dejagnu,dejagnu-tests,15-SP7,0.0,,yes,contract,yes,/usr/libexec/dejagnu-tests/run,devel SR/PR 1405696 accepted; needs: extra-build-deps
+104,tpm2-pkcs11,tpm2-pkcs11-tests,15-SP7,0.0,,yes,contract,yes,/usr/libexec/tpm2-pkcs11-tests/run,"devel SR/PR 1408303 accepted; needs: dbus,hardware"
+105,python316-nogil-nogil-core,python316-nogil-testsuite,-,64,,no,legacy,n/a,python3.16t -m test,family also: python315-nogil-testsuite python314-nogil-testsuite python313-nogil-testsuite
+106,openbabel,openbabel-tests,-,53,26.5,yes,contract,yes,/usr/libexec/openbabel-tests/run,devel SR/PR 1407109 accepted; needs: extra-build-deps
+107,sox,sox-tests,-,24,78.7,yes,contract_nopass,no,/usr/libexec/sox-tests/run,devel SR/PR 1405616 accepted
+108,llamacpp,llamacpp-tests,-,23,,yes,contract_nopass,no,/usr/libexec/llamacpp-tests/run,"devel SR/PR 1406044 accepted; needs: network,extra-build-deps"
+109,bitcoin,bitcoin-test,-,20,,no,legacy,n/a,"files under /usr/libexec/bench_bitcoin, /usr/libexec/test_bitcoin",
+110,cobbler,cobbler-tests,-,18,,no,legacy,n/a,files under /usr/share/cobbler/tests,
+111,nix,nix-tests,-,14,5.0,yes,contract_nopass,no,/usr/libexec/nix-tests/run,devel SR/PR 1405829 accepted
+112,cflow,cflow-tests,-,7,,yes,contract_nopass,no,/usr/libexec/cflow-tests/run,devel SR/PR 1406732 accepted
+113,luanti,luanti-tests,-,5,0.0,yes,contract_nopass,no,/usr/libexec/luanti-tests/run,devel SR/PR 1406946 accepted; needs: database
+114,nagios,nagios-tests,-,5,0.0,yes,contract_nopass,no,/usr/libexec/nagios-tests/run,
+115,davix,davix-tests,-,4,25.9,no,legacy,n/a,"/usr/bin/davix-tester, /usr/bin/davix-unit-tests",
+116,SDL2_image,SDL2_image-tests,-,4,1.7,yes,contract_nopass,no,/usr/libexec/SDL2_image-tests/run,devel SR/PR 2 accepted
+117,afflib,afflib-tests,-,3,,yes,contract,yes,/usr/libexec/afflib-tests/run,devel SR/PR 1406654 accepted
+118,ibus-typing-booster,ibus-typing-booster-tests,-,3,,yes,gdtr,n/a,gnome-desktop-testing-runner ibus-typing-booster,"devel SR/PR 1406902 accepted; needs: dbus,display"
+119,onednn,onednn-tests,-,3,,yes,contract_nopass,no,/usr/libexec/onednn-tests/run,devel SR/PR 1407147 accepted
+120,qpid-proton,qpid-proton-test,-,2,,no,legacy,n/a,"files under /usr/share/proton, /usr/share/proton/tests",
+121,adios2,adios2-tests,-,1,,yes,contract_nopass,no,/usr/libexec/adios2-tests/run,devel SR/PR 1406646 accepted; needs: extra-build-deps
+122,cjs,cjs-tests,-,1,,no,gdtr,n/a,gnome-desktop-testing-runner cjs,
+123,efl,efl-testsuite,-,1,,no,legacy,n/a,"files under /usr/share/ecore_imf, /usr/share/ecore_imf/checkme",
+124,powerline,powerline-tests,-,1,,yes,contract_nopass,no,/usr/libexec/powerline-tests/run,devel SR/PR 1407139 accepted; needs: extra-build-deps
+125,python-QtPy,python314-QtPy-test,-,1,,no,legacy,n/a,files under /usr/lib/python3.14/site-packages,family also: python313-QtPy-test
+126,python-dask,python314-dask-test,-,1,,no,legacy,n/a,files under /usr/lib/python3.14/site-packages,family also: python313-dask-test
+127,robinhood,robinhood-tests,-,1,,no,legacy,n/a,"files under /usr/lib64/robinhood/create-random, /usr/share/robinhood",
+128,scalapack-openmpi5,scalapack-openmpi5-test,-,1,,no,legacy,n/a,files under /usr/lib64/mpi/gcc,family also: scalapack-openmpi4-test scalapack-mvapich2-test
+129,ugrep,ugrep-tests,-,1,,yes,contract_nopass,no,/usr/libexec/ugrep-tests/run,devel SR/PR 1407287 accepted
+130,libmseed,libmseed-tests,-,0.0,79.7,yes,contract_nopass,no,/usr/libexec/libmseed-tests/run,devel SR/PR 1406915 accepted
+131,libsearpc,libsearpc-tests,-,0.0,72.7,yes,contract_nopass,no,/usr/libexec/libsearpc-tests/run,devel SR/PR 1406916 accepted
+132,lttoolbox,lttoolbox-tests,-,0.0,67.2,yes,contract_nopass,no,/usr/libexec/lttoolbox-tests/run,
+133,sdbus-cpp,sdbus-cpp-tests,-,0.0,66.1,yes,contract_nopass,no,/usr/libexec/sdbus-cpp-tests/run,devel SR/PR 1407180 accepted; needs: dbus
+134,sfml3,sfml3-tests,-,0.0,47.4,yes,contract,yes,/usr/libexec/sfml3-tests/run,"devel SR/PR 1407187 accepted; needs: network,display,hardware"
+135,simdutf,simdutf-tests,-,0.0,47.2,yes,contract_nopass,no,/usr/libexec/simdutf-tests/run,needs: extra-build-deps
+136,libcsv,libcsv-tests,-,0.0,45.5,yes,contract_nopass,no,/usr/libexec/libcsv-tests/run,devel SR/PR 1406910 accepted
+137,gstreamer-editing-services,gstreamer-editing-services-tests,-,0.0,44.2,yes,contract,yes,/usr/libexec/gstreamer-editing-services-tests/run,devel SR/PR 1406876 accepted
+138,libfprint,libfprint-tests,-,0.0,43.0,no,gdtr,n/a,gnome-desktop-testing-runner libfprint-2,
+139,mimalloc,mimalloc-tests,-,0.0,39.7,yes,contract,yes,/usr/libexec/mimalloc-tests/run,devel SR/PR 1406922 accepted; needs: extra-build-deps
+140,SDL3_mixer,SDL3_mixer-tests,-,0.0,28.7,yes,contract,yes,/usr/libexec/SDL3_mixer-tests/run,devel SR/PR 3 accepted
+141,gimp-plugin-resynthesizer,gimp-plugin-resynthesizer-tests,-,0.0,21.6,yes,contract_nopass,no,/usr/libexec/gimp-plugin-resynthesizer-tests/run,"devel SR/PR 1406838 accepted; needs: extra-build-deps,display"
+142,ktoblzcheck,ktoblzcheck-tests,-,0.0,15.1,yes,contract,yes,/usr/libexec/ktoblzcheck-tests/run,devel SR/PR 1406897 accepted
+143,apk-tools,apk-tools-tests,-,0.0,,yes,contract_nopass,no,/usr/libexec/apk-tools-tests/run,devel SR/PR 1406655 accepted; needs: root
+144,containerized-data-importer1.67,containerized-data-importer1.67-tests,-,0.0,,no,legacy,n/a,"files under /usr/share/cdi-1.67, /usr/share/cdi-1.67/tests",family also: containerized-data-importer1.66-tests containerized-data-importer1.65-tests
+145,exif,exif-tests,-,0.0,,yes,contract,yes,/usr/libexec/exif-tests/run,devel SR/PR 1405321 accepted
+146,fmtools,fmtools-tests,-,0.0,,yes,contract_nopass,no,/usr/libexec/fmtools-tests/run,devel SR/PR 1406751 accepted
+147,gp2c,gp2c-tests,-,0.0,,yes,contract_nopass,no,/usr/libexec/gp2c-tests/run,needs: extra-build-deps
+148,gphoto,gphoto-tests,-,0.0,,yes,contract_nopass,no,/usr/libexec/gphoto-tests/run,devel SR/PR 1405826 accepted
+149,gscan2pdf,gscan2pdf-tests,-,0.0,,yes,contract_nopass,no,/usr/libexec/gscan2pdf-tests/run,"devel SR/PR 1406884 accepted; needs: display,extra-build-deps"
+150,kanku,kanku-tests,-,0.0,,no,legacy,n/a,"files under /usr/share/kanku, /usr/share/kanku/t",
+151,languagetool-core,languagetool-core-tests,-,0.0,,no,legacy,n/a,"files under /usr/share/java/languagetool, /usr/share/maven-metadata/languagetool-core-tests.xml",
+152,maliit-framework,maliit-framework-tests,-,0.0,,no,legacy,n/a,"files under /usr/lib64/maliit-framework-tests, /usr/lib64/maliit-framework-tests/ft_exampleplugin",
+153,mpark-variant,mpark-variant-tests,-,0.0,,yes,contract_nopass,no,/usr/libexec/mpark-variant-tests/run,devel SR/PR 1406929 accepted; needs: extra-build-deps
+154,par2cmdline,par2cmdline-tests,-,0.0,,yes,contract,yes,/usr/libexec/par2cmdline-tests/run,devel SR/PR 1407118 accepted
+155,rocm,rocm-test,-,0.0,,no,legacy,n/a,,
+156,samtools,samtools-test,-,0.0,,no,contract_nopass,no,"files under /usr/lib64/samtools, /usr/lib64/samtools/test",
+157,scrub,scrub-tests,-,0.0,,yes,contract_nopass,no,/usr/libexec/scrub-tests/run,devel SR/PR 1405604 accepted; needs: extra-build-deps
+158,smenu,smenu-tests,-,0.0,,no,legacy,n/a,,
+159,sunxi-tools,sunxi-tools-tests,-,0.0,,yes,contract_nopass,no,/usr/libexec/sunxi-tools-tests/run,devel SR/PR 1407270 accepted
+160,virt-template0.3,virt-template0.3-tests,-,0.0,,no,legacy,n/a,/usr/bin/virt-template-tests,family also: virt-template0.2-tests
+161,wimlib,wimlib-tests,-,0.0,,yes,contract,yes,/usr/libexec/wimlib-tests/run,devel SR/PR 1407305 accepted; needs: root

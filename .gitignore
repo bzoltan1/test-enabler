@@ -14,3 +14,13 @@ results-integration/
 skills-integration/
 agent/integration/prompts/*.md
 agent/integration/lessons/*.md
+# The integration mode's live data directory. The prompts, the curated
+# lessons and the candidate list are versioned; progress, the machine
+# curated lessons and locks stay local (they name reviewers and jobs).
+data-integration/*
+!data-integration/INTEGRATION_PROMPT.md
+!data-integration/RESPONDER_STANCE.md
+!data-integration/LESSONS_OPENQA_AGNOSTIC.md
+!data-integration/integration_order.csv
+!data-integration/HOLD.txt
+!data-integration/README.md
