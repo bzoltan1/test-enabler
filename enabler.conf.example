@@ -154,3 +154,41 @@ AUDIT_CONFIRM=1
 # host/respond.sh: 0 = write reviewed reply drafts, a person posts them
 # with host/respond.sh --post PKG; 1 = post approved drafts automatically.
 REPLY_POST=0
+
+# --- integration mode (host/... --mode integration) -----------------------
+# openQA-agnostic osado tests for the -tests subpackages. Its own data
+# directory (start from data-example-integration/); results go to
+# results-integration/ (or ENABLER_RESULTS_INTEGRATION).
+ENABLER_DATA_INTEGRATION=
+# GitHub user that owns the os-autoinst-distri-opensuse fork and opens
+# the PRs (defaults to OBS_USER).
+GH_USER=
+# A GitHub token of GH_USER, plain file. A classic token with only the
+# public_repo scope is enough (push to the fork, PRs, labels, review
+# requests, comments). The containers never merge; the guard blocks gh
+# writes for the models and the orchestrator writes from their files.
+GITHUB_TOKEN_FILE=$HOME/.config/test-enabler/github.token
+# openQA client config; only its [openqa.opensuse.org] section goes into
+# the container (verification runs are cloned on o3 only).
+OPENQA_CLIENT_CONF=$HOME/.config/openqa/client.conf
+# Human reviewers the PRs may request (GitHub logins), how many per PR,
+# and how many open PRs one reviewer may have from this mode at a time.
+OSADO_REVIEWERS=
+REVIEWERS_PER_PR=3
+REVIEWER_MAX_OPEN=2
+# Open PRs at a time, internal review rounds, approvals needed.
+MAX_PRS=5
+REVIEW_ROUNDS_MIN=5
+REVIEW_ROUNDS_MAX=10
+HUMAN_APPROVALS=2
+# 1: post the reviewed replies to the human reviewers (0: draft only).
+INTEGRATION_REPLY_POST=1
+# The last review before the PR is marked ready, on the host
+# (host/integration.sh extreview --watch must run). OSADO_REVIEW_MODEL
+# defaults to AUDIT_MODEL (Opus on Bedrock); set it to use another model
+# for these reviews only. 0 skips the step.
+EXTERNAL_REVIEW=1
+EXTERNAL_REVIEW_ROUNDS=3
+OSADO_REVIEW_MODEL=opencode-go/deepseek-v4.1-flash
+# 1: no push, no PR, no clone; stop before the PR is marked ready.
+INTEGRATION_DRY_RUN=0

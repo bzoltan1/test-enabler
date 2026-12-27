@@ -314,6 +314,112 @@ Set `ENABLER_DATA_FUNCTIONAL` in `enabler.conf` (start from
 holds every unit-mode prompt and validator result from before the
 modes; the test fails when any of them changes.
 
+## Integration mode: openQA-agnostic osado tests
+
+The third mode (`--mode integration`) takes the `-tests` subpackages the
+functional mode shipped and writes an openQA-agnostic test for each in
+os-autoinst/os-autoinst-distri-opensuse (osado), then carries the pull
+request to a merge. `bin/integrate.py` drives it; it reuses the
+orchestrator's agent calls, review recording, budgets and state.
+
+One package, one long-lived container `ti-<pkg>`:
+
+1. **prepare**: clone osado, stop as `blocked` while the shared
+   `run_installed_tests` helper is not on master (it comes with #27742).
+2. **implement**: the worker verifies the package (file list,
+   `runtime-test`), writes the artifact, the module and one schedule
+   entry from the libavif template, passes the local gate, commits on
+   `oqa/<pkg>`, and writes `pr_body.md`, `vr_plan.json` and
+   `report.json`. Code checks the report: one commit, gitlint rules,
+   `Assisted-by`, no shared code, a clean tree, the plan rules.
+3. **publish**: the orchestrator pushes to the fork and opens a GitHub
+   draft PR titled `Draft: ...` with the `WIP` label.
+4. **verification runs**: it clones every plan entry on o3 with
+   `openqa-clone-custom-git-refspec ... _GROUP_ID=0`, follows
+   auto-restarts, retries an infrastructure failure once, reads the
+   module result, time and case titles, and writes the VR table into the
+   PR body between `<!-- VR:BEGIN -->` and `<!-- VR:END -->`.
+5. **internal review**: `REVIEW_ROUNDS_MIN` (5) to `REVIEW_ROUNDS_MAX`
+   (10) rounds, each with a focus (correctness, osado rules, evidence,
+   presentation, the strictest human reviewers). Agreement is an
+   approval without any finding at round 5 or later; nits are fixed and
+   checked again. No agreement by round 10 ends as
+   `limit_review_rounds`, the PR stays a draft.
+6. **final VR** at the agreed head.
+7. **external review**: the job writes
+   `osado/extreview-request-N.json` and a bundle (changed files, the
+   template on master, PR body, commit, VR results), and waits.
+   `host/integration.sh extreview --watch` on the host runs
+   `OSADO_REVIEW_MODEL` (by default `AUDIT_MODEL`, Opus on Bedrock) on it
+   with `host/extreview.py osado`, read only, and writes
+   `osado/extreview-N.json`. Any finding, nits included, goes
+   back to the worker; after a code change the internal reviewer confirms
+   and every VR job runs again, then Opus looks again
+   (`EXTERNAL_REVIEW_ROUNDS`, 3). `EXTERNAL_REVIEW=0` skips the step.
+   Then **ready**: `Draft: ` and `WIP` go, the PR leaves draft.
+8. **await**: the osado AI reviewer (`os-autoinst-review`) reviews first.
+   Its suggestions are applied like a review. When it approved the head
+   (or stayed silent for `BOT_WAIT_HOURS`), `REVIEWERS_PER_PR` humans
+   from `OSADO_REVIEWERS` are requested, at most `REVIEWER_MAX_OPEN` open
+   PRs per reviewer across all jobs. Every review, inline comment, PR
+   comment and red CI check starts a respond round: the worker decides
+   per item (`RESPONDER_STANCE.md`), changes and reverifies; the reviewer
+   agent and a style linter check the change and every reply; then the
+   orchestrator pushes, reruns every VR job, posts the replies (inline
+   replies in their thread, one PR comment for the rest) and asks the
+   approvers whose reviews mergify dismissed to look again.
+9. **merge**: when two humans and the AI reviewer approved the current
+   head, CI is green and nothing is pending, the job writes
+   `results-integration/<pkg>/READY_TO_MERGE` and a line in
+   `results-integration/ATTENTION.md`. You merge with
+   `host/integration.sh merge <pkg>`, which checks the same conditions
+   on GitHub again and asks for `yes`. The containers never merge.
+10. **learn**: after the merge (or any other end) the worker writes its
+   learnings, including every human finding and whether the internal
+   review could have caught it; `host/learn.sh --mode integration`
+   curates them into `LESSONS_AUTO.md`, which every later model call of
+   the mode reads.
+
+The models never write to GitHub or openQA: the guard blocks `git push`,
+every `gh` write and every openQA clone or write for them, and the
+orchestrator makes those writes with the real binaries from the
+models' files. The container gets a GitHub token of `GH_USER`
+(`GITHUB_TOKEN_FILE`, a classic token with `public_repo` is enough) and
+only the `[openqa.opensuse.org]` section of `OPENQA_CLIENT_CONF`
+(`host/create-secrets.sh` writes the secrets `te_github_token` and
+`te_openqa_client`). The token can technically merge where you can;
+the containers never call merge, and the guard and the opencode
+permissions deny it to the models.
+
+```bash
+host/create-secrets.sh                         # adds the two secrets
+host/build-image.sh                            # also fetches the openQA skills, pinned
+host/next-packages.sh --mode integration 5     # PATTERNS=contract by default
+host/run.sh --mode integration libexif         # one job; or host/drive.sh --mode integration
+setsid nohup host/integration.sh extreview --watch >>results-integration/extreview.log 2>&1 &
+host/integration.sh status                     # PRs, steps, what is missing
+host/integration.sh attention                  # what needs you
+host/integration.sh merge libexif              # you merge
+```
+
+| | integration |
+|---|---|
+| data directory | `ENABLER_DATA_INTEGRATION` (start from `data-example-integration/`) |
+| package list | `integration_order.csv` (`PATTERNS` filters `pattern`) |
+| master prompt, stance | `INTEGRATION_PROMPT.md`, `RESPONDER_STANCE.md` |
+| container rules | `agent/integration/AGENTS.md` |
+| skills | `openqa-agnostic`, `openqa` (`skills-integration/`, `host/fetch-integration-skills.sh`) |
+| results | `results-integration/` (or `ENABLER_RESULTS_INTEGRATION`) |
+| container / volume | `ti-<pkg>` / `ti-work-<pkg>`, capped by `MAX_PRS` (5) |
+| git branches | `oqa/<pkg>` in the `GH_USER` fork |
+| progress rows | `$ENABLER_DATA_INTEGRATION/progress.md`, `[integration-enabler` |
+
+`INTEGRATION_DRY_RUN=1` runs everything up to the draft without a push,
+a PR or a clone. `INTEGRATION_REPLY_POST=0` drafts the replies without
+posting them. `tests/test_integration.py` covers the linters, the plan
+rules, the merge conditions, the review loop, the respond round, the VR
+reader and the guard rules.
+
 ## Evidence: did the test prevent a customer bug?
 
 This is a second, separate job. It does not enable tests. It takes a
