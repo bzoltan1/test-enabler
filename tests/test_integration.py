@@ -583,6 +583,23 @@ class Respond(unittest.TestCase):
         self.assertIn("colon", seen[0])
 
 
+class Labels(unittest.TestCase):
+    def test_missing_label_does_not_break_the_step(self):
+        # A PR without the WIP label made the DELETE return 404 and the run
+        # ended as error at the mark-ready step.
+        t = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, t)
+        r = fake_irun(t)
+        calls = []
+        r.log = lambda m: calls.append(m)
+        r.api_write = lambda method, path, payload=None, check=True: calls.append(
+            (method, path, check)) or None
+        r.pr_labels(7, add=["WIP"], remove=["WIP"])
+        self.assertIn(("POST", f"repos/{I.UPSTREAM}/issues/7/labels", False), calls)
+        self.assertIn(("DELETE", f"repos/{I.UPSTREAM}/issues/7/labels/WIP", False), calls)
+        self.assertTrue(any("could not add label" in c for c in calls if isinstance(c, str)))
+
+
 class GuardIntegration(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

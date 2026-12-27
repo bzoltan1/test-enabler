@@ -585,11 +585,16 @@ class IRun(O.Run):
                               {k: v for k, v in fields.items() if v is not None})
 
     def pr_labels(self, n, add=(), remove=()):
+        """Labels are bookkeeping: a missing label must never break a step."""
         for name in add:
-            self.api_write("POST", f"repos/{UPSTREAM}/issues/{n}/labels", {"labels": [name]})
+            ok = self.api_write("POST", f"repos/{UPSTREAM}/issues/{n}/labels",
+                                {"labels": [name]}, check=False)
+            if ok is None:
+                self.log(f"could not add label {name!r} to #{n}")
         for name in remove:
             self.api_write("DELETE",
-                           f"repos/{UPSTREAM}/issues/{n}/labels/{urllib.parse.quote(name, safe='')}")
+                           f"repos/{UPSTREAM}/issues/{n}/labels/{urllib.parse.quote(name, safe='')}",
+                           check=False)
 
     def pr_reviewers(self, n, logins):
         return self.api_write("POST", f"repos/{UPSTREAM}/pulls/{n}/requested_reviewers",
@@ -1494,6 +1499,9 @@ End with one line: REPORT WRITTEN.""")
         self.publish(title_prefix=False)
         self.pr_ready(int(n))
         self.pr_labels(int(n), remove=["WIP"])
+        pr = self.api(f"repos/{UPSTREAM}/pulls/{n}", paginate=False) or {}
+        if pr.get("draft"):
+            self.attention(f"draft-{n}", "marked ready but GitHub still reports a draft")
         self.log("PR is ready for review")
 
     def assign_reviewers(self, exclude=()):
