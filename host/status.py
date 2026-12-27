@@ -19,11 +19,30 @@ import enabler_mode  # noqa: E402  (strips --mode, picks the mode's results)
 
 RESULTS = os.environ.get("ENABLER_RESULTS") or enabler_mode.RES
 MODE = enabler_mode.MODE
-PREFIX = "te-" if MODE == "unit" else "tf-"
+PREFIX = {"unit": "te-", "functional": "tf-", "integration": "ti-"}[MODE]
 HUMAN = ("human", "maintainer", "approval", "decision", "tracking reference",
          "bugzilla", "gate", "review")
 SHORT = {"ready_for_human_review": "needs_review",
          "limit_review_rounds": "review_limit", "submitted_manual": "manual"}
+ILABEL = {"prepare": "setup", "implement": "write test", "publish": "publish PR",
+          "vr_initial": "verify VR", "review": "internal review",
+          "vr_final": "final VR", "external_review": "external review",
+          "ready": "mark ready"}
+
+
+def integration_stage(x):
+    """The step the integration run is in, or the one it died in."""
+    st = x.get("stage")
+    if not st:
+        steps = x.get("steps_done") or []
+        st = steps[-1] if steps else "prepare"
+    if st == "await":
+        return "awaiting review"
+    lab = ILABEL.get(st, st)
+    rnd = x.get("review_round") or 0
+    if st in ("review", "vr_final", "external_review") and rnd:
+        lab += f" r{rnd}"
+    return lab
 
 
 def parse_ts(value):
@@ -38,7 +57,9 @@ def parse_ts(value):
 def label(outcome, reason):
     if outcome == "blocked":
         text = (reason or "").lower()
-        return "needs_human" if any(k in text for k in HUMAN) else "waiting"
+        if "run_installed_tests" in text or "osado_base" in text:
+            return "needs_osado_base"   # relaunch stacked on the template PR
+        return "needs_human" if any(k in text for k in HUMAN) else "blocked"
     return SHORT.get(outcome, outcome or "-")
 
 
@@ -75,13 +96,14 @@ def rows_for(now, cs):
             continue
         pkg = s.get("package") or os.path.basename(os.path.dirname(path))
         ph = s.get("phases", {})
-        done = parse_ts(s.get("finished"))
         c = cs.get(pkg, {})
-        if done is None and c.get("State") == "exited" and c.get("ExitedAt"):
+        # A live container is the only proof a run is actually running; a
+        # stale "finished" from an earlier run must not hide a live rerun,
+        # and a recorded "running" must not hide a dead container.
+        alive = c.get("State") in ("running", "created", "paused")
+        done = None if alive else parse_ts(s.get("finished"))
+        if done is None and not alive and c.get("State") == "exited" and c.get("ExitedAt"):
             done = datetime.fromtimestamp(c["ExitedAt"], tz=timezone.utc)
-        # A live container is the only proof a run is actually running; the
-        # recorded phase status alone can be stale after a killed container.
-        alive = done is None and c.get("State") in ("running", "created", "paused")
 
         def phase(n):
             x = ph.get(n, {})
@@ -100,12 +122,14 @@ def rows_for(now, cs):
 
         started = parse_ts(s.get("started"))
         rows.append({"running": 0 if done else 1, "alive": alive, "sort": done or now, "pkg": pkg,
-                     "outcome": label(s.get("outcome") or ("running" if alive else "stopped"),
-                                      s.get("reason", "")),
+                     "outcome": label("running" if alive else
+                                      (s.get("outcome") or "stopped"), s.get("reason", "")),
                      "day": (done or started).astimezone().strftime("%Y-%m-%d")
                             if (done or started) else "-",
                      "dur": dur(started, done or now),
                      "factory": phase("factory"), "sle": phase("sle"),
+                     "stage": integration_stage(ph.get("osado", {})),
+                     "pr": (ph.get("osado", {}).get("pr") or {}).get("url") or "-",
                      "calls": s.get("agent_calls")})
     return rows
 
@@ -120,9 +144,18 @@ def main():
                              r["sort"], r["pkg"]))
     pw = max(len(r["pkg"]) for r in rows)
     ow = max(len(r["outcome"]) for r in rows)
-    print(f'{"package":<{pw}}  {"outcome":<{ow}}  {"done":<10}  {"age":<5}  '
-          "factory phase | sle phase  calls")
-    print(f'{"-" * pw}  {"-" * ow}  {"-" * 10}  {"-" * 5}  {"-" * 13}   {"-" * 9}  {"-" * 5}')
+    integration = MODE == "integration"
+    if integration:
+        sw = max(len("stage"), *(len(r["stage"]) for r in rows))
+        prw = max(len("pr"), *(len(r["pr"]) for r in rows))
+        print(f'{"package":<{pw}}  {"outcome":<{ow}}  {"done":<10}  {"age":<5}  '
+              f'{"stage":<{sw}}  {"pr":<{prw}}  calls')
+        print(f'{"-" * pw}  {"-" * ow}  {"-" * 10}  {"-" * 5}  '
+              f'{"-" * sw}  {"-" * prw}  {"-" * 5}')
+    else:
+        print(f'{"package":<{pw}}  {"outcome":<{ow}}  {"done":<10}  {"age":<5}  '
+              "factory phase | sle phase  calls")
+        print(f'{"-" * pw}  {"-" * ow}  {"-" * 10}  {"-" * 5}  {"-" * 13}   {"-" * 9}  {"-" * 5}')
     last = None
     for r in rows:
         grp = "done" if not r["running"] else ("running" if r["alive"] else "stopped")
@@ -131,8 +164,12 @@ def main():
             print("running" if grp == "running"
                   else "stopped / interrupted (no running container)")
         last = grp
-        print(f'{r["pkg"]:<{pw}}  {r["outcome"]:<{ow}}  {r["day"]:<10}  {r["dur"]:<5}  '
-              f'{r["factory"]} | {r["sle"]}  calls={r["calls"]}')
+        if integration:
+            print(f'{r["pkg"]:<{pw}}  {r["outcome"]:<{ow}}  {r["day"]:<10}  {r["dur"]:<5}  '
+                  f'{r["stage"]:<{sw}}  {r["pr"]:<{prw}}  calls={r["calls"]}')
+        else:
+            print(f'{r["pkg"]:<{pw}}  {r["outcome"]:<{ow}}  {r["day"]:<10}  {r["dur"]:<5}  '
+                  f'{r["factory"]} | {r["sle"]}  calls={r["calls"]}')
 
 
 if __name__ == "__main__":

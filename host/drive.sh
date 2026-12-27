@@ -10,7 +10,14 @@
 # host scripts.
 set -uo pipefail
 source "$(dirname "$0")/common.sh"
-conc=${1:-${MAX_JOBS:-2}}
+if [ "$ENABLER_MODE" = integration ]; then
+  conc=${1:-${MAX_PRS:-5}}
+  export MAX_PRS=$conc
+  JOB_RE='^ti-'
+else
+  conc=${1:-${MAX_JOBS:-2}}
+  JOB_RE='^(te|tf)-'
+fi
 hours=${2:-0}
 poll=${POLL:-60}
 export MAX_JOBS=$conc            # run.sh's own gate matches the driver
@@ -26,7 +33,7 @@ running_pkgs() {
 # Host-wide, to match run.sh's MAX_JOBS gate (both modes share the cap).
 count_running() {
   podman ps --filter "label=test-enabler=1" --format '{{.Names}}' 2>/dev/null \
-    | grep -cE '^(te|tf)-' || true
+    | grep -cE "$JOB_RE" || true
 }
 is_running() { [ "$(podman inspect -f '{{.State.Running}}' "$(cname "$1")" 2>/dev/null)" = true ]; }
 

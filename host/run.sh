@@ -8,6 +8,8 @@
 #   SUBMIT_FACTORY [1]  SUBMIT_SLE [0]  PHASES [unit: factory,sle; functional: factory]
 #   LOCAL_BUILD_LIMIT [12] REVIEW_ROUNDS [4] OBS_ROUNDS [2] WALL_HOURS [24]
 #   BUILD_MEMORY [6144] BUILD_JOBS [3] KEEP_BUILD_ROOT [0]
+#   Integration mode (--mode integration): MAX_PRS [5] open PRs at a time,
+#   WALL_HOURS [720], REVIEW_ROUNDS_MIN/MAX [5/10], OSADO_REVIEWERS (logins).
 #   MAX_JOBS [2]: host-wide cap on running package containers; run.sh waits
 #     for a slot before starting the next package. 0 disables the gate.
 #   CONTAINER_CPUS [2] CONTAINER_MEMORY [10g] CONTAINER_MEMORY_SWAP [= memory]:
@@ -74,9 +76,18 @@ fi
 # one cap (like the build slots).
 JOB_DIR="$UNIT_RESULTS/.job-slots"
 mkdir -p "$JOB_DIR"
+# The integration mode has its own cap (MAX_PRS, default 5): its containers
+# mostly wait for reviewers, so they do not take a build job slot.
+if [ "$ENABLER_MODE" = integration ]; then
+  MAX_JOBS=${MAX_PRS:-5}
+  JOB_RE='^ti-'
+  WALL_HOURS=${WALL_HOURS:-720}
+else
+  JOB_RE='^(te|tf)-'
+fi
 running_jobs() {
   podman ps --filter "label=test-enabler=1" --format '{{.Names}}' 2>/dev/null \
-    | grep -cE '^(te|tf)-' || true
+    | grep -cE "$JOB_RE" || true
 }
 for pkg in "$@"; do
   name=$(cname "$pkg")
@@ -90,8 +101,10 @@ for pkg in "$@"; do
   # Record who will review this package before the job starts. Best effort:
   # the OBS API can be slow, so bound it and never block the run on it.
   mkdir -p "$RESULTS/$pkg"
-  timeout 30 "$here/host/reviewers.py" "$pkg" \
-    >"$RESULTS/$pkg/reviewers.txt" 2>/dev/null || true
+  if [ "$ENABLER_MODE" != integration ]; then
+    timeout 30 "$here/host/reviewers.py" "$pkg" \
+      >"$RESULTS/$pkg/reviewers.txt" 2>/dev/null || true
+  fi
   mode_mounts "$pkg"
   # Host-wide job gate: wait until fewer than MAX_JOBS enabler containers
   # run, then start under the deploy lock so two run.sh invocations cannot

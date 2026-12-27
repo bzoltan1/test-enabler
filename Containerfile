@@ -27,6 +27,19 @@ RUN zypper -n in --no-recommends \
       spec-cleaner bugwarden obs-scm-bridge \
  && zypper clean -a
 
+# Integration mode: GitHub CLI, the openQA client (clones, API) and the
+# tools the osado local gate needs (os-autoinst for perl -c and t/, the
+# distri's perl deps, tidy, yamllint, gitlint, shellcheck).
+RUN zypper -n in --no-recommends \
+      gh openQA-client os-autoinst os-autoinst-distri-opensuse-deps \
+      python313-yamllint python313-gitlint ShellCheck gnu_parallel \
+ && zypper clean -a \
+ && for t in yamllint gitlint; do command -v $t || \
+      ln -s "$(ls /usr/bin/$t-3.13 /usr/bin/$t-3* 2>/dev/null | head -1)" /usr/bin/$t; done \
+ && command -v gh openqa-cli openqa-clone-job openqa-clone-custom-git-refspec \
+      yamllint gitlint shellcheck perltidy \
+ && test -d /usr/lib/os-autoinst
+
 # git-obs ships with osc on Tumbleweed; fail the build if it is missing.
 RUN command -v git-obs && command -v osc && command -v tea
 
@@ -54,12 +67,15 @@ RUN useradd -m -u 1000 -s /bin/bash agent \
  && chown agent:agent /work /results
 
 COPY --chown=agent:agent skills/ /home/agent/.config/opencode/skills/
+# openqa-agnostic and openqa skills (host/build-image.sh fetches them pinned).
+COPY --chown=agent:agent skills-integration/ /home/agent/.config/opencode/skills/
 COPY agent/ /opt/enabler/agent/
 COPY bin/ /opt/enabler/bin/
 COPY prices*.json /opt/enabler/
 COPY guard/ /opt/enabler/guard/
 RUN chmod +x /opt/enabler/bin/* /opt/enabler/guard/guard.py \
- && cd /opt/enabler/guard && for p in osc git git-obs tea; do ln -sf guard.py $p; done
+ && cd /opt/enabler/guard && for p in osc git git-obs tea gh openqa-cli openqa-clone-job \
+      openqa-clone-custom-git-refspec openqa-client; do ln -sf guard.py $p; done
 
 USER agent
 WORKDIR /work

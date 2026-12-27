@@ -3,14 +3,15 @@
 Import before reading sys.argv: it removes "--mode MODE" / "--mode=MODE"
 from sys.argv, so the tools' own argument handling never sees it.
 
-  MODE      "unit" (default) or "functional"
+  MODE      "unit" (default), "functional" or "integration"
   RES       the mode's results directory
 """
 import os
 import sys
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-_DIRS = {"unit": "results", "functional": "results-functional"}
+_DIRS = {"unit": "results", "functional": "results-functional",
+         "integration": "results-integration"}
 
 
 def _take_mode(argv):
@@ -59,12 +60,13 @@ _conf_vars = _conf()
 # The data locations the conf names, so a tool run directly (host/costs.py)
 # finds the same directories the shell wrappers use. A real environment
 # variable always wins.
-for _k in ("ENABLER_DATA", "ENABLER_DATA_FUNCTIONAL", "ENABLER_RESULTS_FUNCTIONAL"):
+for _k in ("ENABLER_DATA", "ENABLER_DATA_FUNCTIONAL", "ENABLER_RESULTS_FUNCTIONAL",
+           "ENABLER_DATA_INTEGRATION", "ENABLER_RESULTS_INTEGRATION"):
     if _k in _conf_vars:
         os.environ.setdefault(_k, _conf_vars[_k])
 MODE = _flag or _env_mode or _conf_vars.get("ENABLER_MODE") or "unit"
 if MODE not in _DIRS:
-    sys.exit(f"unknown mode {MODE!r} (unit or functional)")
+    sys.exit(f"unknown mode {MODE!r} (unit, functional or integration)")
 # host/common.sh exports ENABLER_RESULTS for its mode. A tool run directly
 # (host/costs.py --mode functional) uses the mode's default directory.
 if os.environ.get("ENABLER_RESULTS") and _flag in (None, _env_mode):

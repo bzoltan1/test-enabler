@@ -105,6 +105,9 @@ def write_json(path, obj):
 
 
 def mode_words(O):
+    if getattr(O, "INTEGRATION", False):
+        return ("the integration enabler (openQA-agnostic osado tests)",
+                "an openQA-agnostic osado test that runs a <name>-tests subpackage")
     if O.FUNCTIONAL:
         return ("the installed-tests enabler (functional test mode)",
                 "a new <name>-tests subpackage with the upstream functional tests")

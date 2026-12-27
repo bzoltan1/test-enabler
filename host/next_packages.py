@@ -16,6 +16,10 @@ RESULTS = os.environ.get("ENABLER_RESULTS") or enabler_mode.RES
 LIST = os.environ.get("LIST", "sle15_fix_order.csv")
 STATUSES = set(os.environ.get("STATUSES", "valid").split())
 STATUSES.discard("already_enabled")
+# Integration mode: only list rows whose pattern fits the template today
+# (PATTERNS="contract contract_nopass gdtr" widens it once the helper can).
+PATTERNS = set(os.environ.get("PATTERNS", "contract" if enabler_mode.MODE == "integration"
+                              else "").split())
 
 
 def main():
@@ -28,7 +32,8 @@ def main():
         done |= {l.split("#")[0].strip() for l in open(hold) if l.split("#")[0].strip()}
     primary = sorted(csv.DictReader(open(f"{DATA}/{LIST}")), key=lambda r: int(r["priority_rank"]))
     rows = [r for r in primary
-            if r["package"] not in done and r.get("list_status", "valid") in STATUSES]
+            if r["package"] not in done and r.get("list_status", "valid") in STATUSES
+            and (not PATTERNS or r.get("pattern", "") in PATTERNS)]
     zero = f"{DATA}/{LIST[:-4]}_zero.csv"
     if os.path.exists(zero):
         rows.extend(csv.DictReader(open(zero)))

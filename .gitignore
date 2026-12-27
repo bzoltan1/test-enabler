@@ -10,3 +10,7 @@ __pycache__/
 *.pyc
 prices.local.json
 .secscan-cache/
+results-integration/
+skills-integration/
+agent/integration/prompts/*.md
+agent/integration/lessons/*.md

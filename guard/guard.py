@@ -1,7 +1,10 @@
 #!/usr/bin/python3
-"""Submission gate in front of osc, git, git-obs and tea.
+"""Submission gate in front of osc, git, git-obs, tea, gh and the openQA tools.
 
-Installed as /opt/enabler/guard/{osc,git,git-obs,tea}. It blocks:
+Installed as /opt/enabler/guard/{osc,git,git-obs,tea,gh,openqa-*}. It blocks:
+- gh writes of any kind and openQA writes and clones: agents read GitHub and
+  openQA; the integration orchestrator writes from their files
+- git push in the integration mode (the orchestrator pushes)
 - any write outside home:$OBS_USER* projects and $OBS_USER/* git forks
 - request creation until the orchestrator opened the gate for that
   target (after review approval; SLE only after the Factory request)
@@ -21,7 +24,11 @@ import sys
 USER = os.environ.get("OBS_USER") or sys.exit("ENABLER GUARD: OBS_USER is not set")
 GATES = os.environ.get("ENABLER_GATES", "/work/.gates")
 REAL = {"osc": "/usr/bin/osc", "git": "/usr/bin/git",
-        "git-obs": "/usr/bin/git-obs", "tea": "/usr/bin/tea"}
+        "git-obs": "/usr/bin/git-obs", "tea": "/usr/bin/tea", "gh": "/usr/bin/gh",
+        "openqa-cli": "/usr/bin/openqa-cli", "openqa-clone-job": "/usr/bin/openqa-clone-job",
+        "openqa-clone-custom-git-refspec": "/usr/bin/openqa-clone-custom-git-refspec",
+        "openqa-client": "/usr/bin/openqa-client"}
+GH_TOKEN_FILE = os.path.expanduser("~/.config/enabler/github.token")
 IBS_HOST = os.environ.get("IBS_API", "").split("://")[-1].rstrip("/")
 IBS = tuple(x for x in (IBS_HOST, "ibs") if x)
 IBS_GITEA = os.environ.get("IBS_GITEA", "")
@@ -308,6 +315,9 @@ def git(args):
                            capture_output=True, text=True)
         if r.stdout.strip().startswith("push"):
             cmd = "push"
+    if cmd == "push" and MODE == "integration":
+        block("git push: in the integration mode the orchestrator pushes your committed "
+              "branch; commit and finish the step")
     if cmd == "push":
         import subprocess
         real = [REAL["git"]] + glob_opts
@@ -415,6 +425,70 @@ def gitea_cli(prog, args):
     os.execv(REAL[prog], [prog] + args)
 
 
+GH_READ = {("pr", "view"), ("pr", "list"), ("pr", "diff"), ("pr", "checks"), ("pr", "status"),
+           ("issue", "view"), ("issue", "list"), ("repo", "view"), ("label", "list"),
+           ("run", "view"), ("run", "list"), ("release", "view"), ("release", "list"),
+           ("auth", "status"), ("search", "prs"), ("search", "issues"), ("search", "code"),
+           ("search", "commits"), ("search", "repos")}
+GH_VALUE_OPTS = {"-R", "--repo", "-q", "--jq", "-t", "--template", "--json", "-H", "--header",
+                 "-L", "--limit", "-s", "--state", "-A", "--author", "-S", "--search",
+                 "-B", "--base", "--head", "-l", "--label", "--hostname"}
+
+
+def gh(args):
+    """GitHub CLI for agents: read only. The orchestrator writes from files."""
+    words, skip = [], False
+    for a in args:
+        if skip:
+            skip = False
+        elif a in GH_VALUE_OPTS:
+            skip = True
+        elif not a.startswith("-"):
+            words.append(a)
+    joined = " ".join(args)
+    if words[:1] == ["api"]:
+        m = re.search(r"(?:^|\s)(?:-X|--method)[ =]?(\w+)", joined)
+        method = m.group(1).upper() if m else "GET"
+        writes = re.search(r"(?:^|\s)(-f|-F|--field|--raw-field|--input)(?:[ =]|$)", joined)
+        if method not in ("GET", "HEAD") or writes:
+            block(f"'gh {joined[:80]}': agents only read GitHub. Write the file your step "
+                  "names (PR body, reply draft, plan); the orchestrator publishes it")
+        if any(w == "graphql" for w in words[1:2]):
+            block("'gh api graphql' is not allowed for agents; use REST GET paths")
+    elif tuple(words[:2]) not in GH_READ:
+        block(f"'gh {joined[:80]}': agents only read GitHub (pr view/diff/checks/list, "
+              "api GET). The orchestrator pushes, opens and edits PRs, labels, requests "
+              "reviewers and posts the reviewed replies")
+    env = dict(os.environ)
+    try:
+        env.setdefault("GH_TOKEN", open(GH_TOKEN_FILE).read().strip())
+    except OSError:
+        pass
+    env["GH_PROMPT_DISABLED"] = "1"
+    os.execve(REAL["gh"], ["gh"] + args, env)
+
+
+def openqa(prog, args):
+    """openQA tools for agents: API reads only; clones come from vr_plan.json."""
+    if prog != "openqa-cli":
+        block(f"'{prog}': agents never clone or schedule openQA jobs. Put the job in "
+              "vr_plan.json; the orchestrator clones it with _GROUP_ID=0")
+    words = [a for a in args if not a.startswith("-")]
+    sub = words[0] if words else ""
+    joined = " ".join(args)
+    if sub not in ("api", "monitor", "archive", "--help", "help", ""):
+        block(f"'openqa-cli {sub}': agents only read openQA (openqa-cli api GET)")
+    if sub == "api":
+        m = re.search(r"(?:^|\s)(?:-X|--method)[ =]?(\w+)", joined)
+        method = m.group(1).upper() if m else "GET"
+        if method not in ("GET", "HEAD") or re.search(
+                r"(?:^|\s)(-d|--data|--data-file|-f|--form|-j|--json|--param-file)(?:[ =]|$)",
+                joined):
+            block(f"'openqa-cli {joined[:80]}': agents only read openQA; restart, cancel, "
+                  "comment and clone are done by the orchestrator from your files")
+    os.execv(REAL[prog], [prog] + args)
+
+
 def main():
     prog = os.path.basename(sys.argv[0])
     args = sys.argv[1:]
@@ -424,6 +498,10 @@ def main():
         git(args)
     elif prog in ("git-obs", "tea"):
         gitea_cli(prog, args)
+    elif prog == "gh":
+        gh(args)
+    elif prog.startswith("openqa-"):
+        openqa(prog, args)
     else:
         block(f"unknown wrapper {prog}")
 

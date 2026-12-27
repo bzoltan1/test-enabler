@@ -15,6 +15,11 @@ S=/run/secrets
 need() { [ -r "$S/$1" ] || { echo "missing podman secret $1" >&2; exit 64; }; }
 for s in te_oscrc te_ssh_ibs te_ssh_ibs_gitea te_ssh_obs_gitea te_tea_config \
          te_opencode_providers te_vertex_adc te_ibs_gitea_token te_bugzilla_key; do need "$s"; done
+# The integration mode also writes to GitHub and clones openQA jobs.
+if [ "${ENABLER_MODE:-unit}" = integration ]; then
+  for s in te_github_token te_openqa_client; do need "$s"; done
+  : "${GH_USER:?GH_USER must be set (the GitHub fork owner)}"
+fi
 
 umask 077
 mkdir -p ~/.config/osc ~/.ssh ~/.config/tea ~/.config/gcloud ~/.config/opencode \
@@ -29,6 +34,11 @@ install -m 600 "$S/te_tea_config" ~/.config/tea/config.yml
 install -m 600 "$S/te_vertex_adc" ~/.config/gcloud/application_default_credentials.json
 install -m 600 "$S/te_ibs_gitea_token" ~/.config/enabler/ibs_gitea.token
 install -m 600 "$S/te_bugzilla_key" ~/.config/enabler/bugzilla.key
+if [ "${ENABLER_MODE:-unit}" = integration ]; then
+  mkdir -p ~/.config/openqa
+  install -m 600 "$S/te_github_token" ~/.config/enabler/github.token
+  install -m 600 "$S/te_openqa_client" ~/.config/openqa/client.conf
+fi
 
 # Bedrock: the host refresher keeps the role credentials current in a
 # read-only mount; credential_process rereads them whenever they expire.
@@ -70,7 +80,8 @@ python3 /opt/enabler/bin/make_opencode_config.py "$S/te_opencode_providers" \
 render() {
   sed -e "s|@OBS_USER@|$OBS_USER|g" -e "s|@IBS_API@|$IBS_API|g" \
       -e "s|@IBS_GITEA@|$IBS_GITEA|g" -e "s|@IBS_TEA_LOGIN@|$IBS_TEA_LOGIN|g" \
-      -e "s|@OBS_TEA_LOGIN@|$OBS_TEA_LOGIN|g" "$1"
+      -e "s|@OBS_TEA_LOGIN@|$OBS_TEA_LOGIN|g" -e "s|@GH_USER@|${GH_USER:-$OBS_USER}|g" \
+      -e "s|@GIT_NAME@|$GIT_NAME|g" -e "s|@GIT_EMAIL@|$GIT_EMAIL|g" "$1"
 }
 # The mode picks the rules, the master prompt and the lessons: the unit
 # test enabler's files are in /opt/enabler/agent, the functional-test
@@ -79,7 +90,8 @@ export ENABLER_MODE=${ENABLER_MODE:-unit}
 case $ENABLER_MODE in
   unit) src=/opt/enabler/agent; rules=$src/AGENTS.md ;;
   functional) src=/opt/enabler/agent/functional; rules=$src/AGENTS.md ;;
-  *) echo "ENABLER_MODE must be unit or functional, not $ENABLER_MODE" >&2; exit 64 ;;
+  integration) src=/opt/enabler/agent/integration; rules=$src/AGENTS.md ;;
+  *) echo "ENABLER_MODE must be unit, functional or integration, not $ENABLER_MODE" >&2; exit 64 ;;
 esac
 A=~/.config/enabler/agent
 mkdir -p "$A/prompts" "$A/lessons"
@@ -100,9 +112,15 @@ git config --global credential.helper ""
 export PATH=/opt/enabler/guard:/opt/enabler/bin:$PATH
 umask 022
 
+# The integration mode's package runs have their own driver; its tasks
+# (curate) go through orchestrate.py like the other modes.
+driver=/opt/enabler/bin/orchestrate.py
+if [ "$ENABLER_MODE" = integration ] && ! printf '%s\n' "$@" | grep -qx -- --task; then
+  driver=/opt/enabler/bin/integrate.py
+fi
 case "${1:-run}" in
   shell) exec bash -l ;;
   exec) shift; exec "$@" ;;
-  run) shift || true; exec python3 /opt/enabler/bin/orchestrate.py "$@" ;;
-  *) exec python3 /opt/enabler/bin/orchestrate.py "$@" ;;
+  run) shift || true; exec python3 "$driver" "$@" ;;
+  *) exec python3 "$driver" "$@" ;;
 esac

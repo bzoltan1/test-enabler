@@ -39,6 +39,11 @@ if enabler_mode.MODE == "functional":
     HEADER = ("| package | rank | pattern | -tests subpackage | invocation | test history | "
               "Factory SR | Factory status | SLE codestream(s) | SLE MR URL(s) | SLFO PR | "
               "runtime tests passed (TW / SLE) | skips | notes |\n|" + "---|" * 14 + "\n")
+elif enabler_mode.MODE == "integration":
+    MARK = "[integration-enabler"
+    TITLE = "# openQA-agnostic osado tests for -tests subpackages, progress\n"
+    HEADER = ("| package | rank | pattern | module | PR | outcome | internal review rounds | "
+              "VR runs | human approvers | merged | notes |\n|" + "---|" * 11 + "\n")
 else:
     MARK = "[test-enabler"
     TITLE = "# SLE 15 test-enablement progress\n"

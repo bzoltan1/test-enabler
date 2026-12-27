@@ -366,6 +366,14 @@ print(json.dumps({"type": "text", "part": {"text": open(home + "/reply").read()}
 """
 
 
+FAKE_OPENCODE_ANY = r"""#!/usr/bin/python3
+import json, os
+cfg = json.load(open(os.environ["XDG_CONFIG_HOME"] + "/opencode/opencode.json"))
+open(os.environ["HOME"] + "/seen", "w").write(cfg["model"] + "\n" + cfg["agent"]["auditor"]["model"])
+print(json.dumps({"type": "text", "part": {"text": open(os.environ["HOME"] + "/reply").read()}}))
+"""
+
+
 class ExternalReview(unittest.TestCase):
     def setUp(self):
         self.t = tempfile.mkdtemp()
@@ -402,6 +410,26 @@ class ExternalReview(unittest.TestCase):
         seen = open(f"{self.t}/seen").read()
         self.assertTrue(seen.startswith("run --agent auditor"))
         self.assertIn("no shell", seen)
+
+    def test_osado_uses_its_own_model(self):
+        """The integration mode's final review uses OSADO_REVIEW_MODEL, not AUDIT_MODEL."""
+        open(f"{self.t}/bin/opencode", "w").write(FAKE_OPENCODE_ANY)
+        os.chmod(f"{self.t}/bin/opencode", 0o755)
+        env = dict(self.env, OSADO_REVIEW_MODEL="opencode-go/deepseek-v4.1-flash")
+        X = load(os.path.join(HERE, "host", "extreview.py"), "extreview-osado", env)
+        pd = f"{self.t}/rf/pkg/osado"
+        os.makedirs(f"{pd}/extreview-1")
+        open(f"{pd}/extreview-1/change.diff", "w").write("x\n")
+        json.dump({"head": "abcdef1234567", "pr": "https://github.com/o/r/pull/1"},
+                  open(f"{pd}/extreview-request-1.json", "w"))
+        self.reply('{"verdict": "approve", "findings": []}')
+        import argparse
+        self.assertEqual(X.osado(argparse.Namespace(package="pkg", round="1")), 0)
+        out = json.load(open(f"{pd}/extreview-1.json"))
+        self.assertEqual(out["verdict"], "approve")
+        self.assertEqual(out["_model"], "opencode-go/deepseek-v4.1-flash")
+        self.assertEqual(open(f"{self.t}/seen").read(),
+                         "opencode-go/deepseek-v4.1-flash\nopencode-go/deepseek-v4.1-flash")
 
     def test_no_verdict(self):
         self.reply("I could not decide.")

@@ -33,6 +33,9 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 E = os.environ
 MODE, RES = enabler_mode.MODE, enabler_mode.RES
 MODEL = E.get("AUDIT_MODEL") or "amazon-bedrock/eu.anthropic.claude-opus-5-5"
+# The integration mode's final review before humans can use its own model
+# (OSADO_REVIEW_MODEL), so it does not consume the audit model's quota.
+OSADO_MODEL = E.get("OSADO_REVIEW_MODEL") or MODEL
 MAX_STEPS = int(E.get("EXTERNAL_REVIEW_MAX_STEPS", 250))
 TIMEOUT = int(E.get("EXTERNAL_REVIEW_TIMEOUT", 3 * 3600))
 LOG_TAIL = int(E.get("EXTERNAL_REVIEW_LOG_LINES", 4000))
@@ -55,16 +58,17 @@ def now_ts():
     return dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
 
 
-def private_config(base):
-    """XDG dirs for one review: Bedrock only, the read-only agent only."""
+def private_config(base, model=None):
+    """XDG dirs for one review: the provider only, the read-only agent only."""
+    model = model or MODEL
     src = E.get("OPENCODE_CONFIG") or os.path.expanduser("~/.config/opencode/opencode.json")
-    provider = MODEL.split("/", 1)[0]
+    provider = model.split("/", 1)[0]
     providers = {}
     if os.path.exists(os.path.expanduser(os.path.expandvars(src))):
         providers = json.load(open(os.path.expanduser(os.path.expandvars(src)))).get("provider", {})
     cfg = {"$schema": "https://opencode.ai/config.json", "autoupdate": False, "share": "disabled",
-           "model": MODEL, "permission": READ_ONLY, "mcp": {},
-           "agent": {"auditor": {"mode": "primary", "model": MODEL, "steps": MAX_STEPS,
+           "model": model, "permission": READ_ONLY, "mcp": {},
+           "agent": {"auditor": {"mode": "primary", "model": model, "steps": MAX_STEPS,
                                  "description": "External read-only reviewer",
                                  "permission": READ_ONLY}}}
     # A provider defined in the config (with its key) gets its own private
@@ -86,13 +90,13 @@ def private_config(base):
             "AWS_REGION": E.get("AWS_REGION", "eu-central-1"), "AWS_SDK_LOAD_CONFIG": "1"}
 
 
-def next_call(rdir):
+def next_call(rdir, model=None):
     """Reserve the next agent call number in rdir/state.json."""
     path = f"{rdir}/state.json"
     st = json.load(open(path)) if os.path.exists(path) else {"package": os.path.basename(rdir),
                                                              "phases": {}, "agent_calls": 0}
     st["agent_calls"] = st.get("agent_calls", 0) + 1
-    st.setdefault("models", {})["auditor"] = MODEL
+    st.setdefault("models", {})["auditor"] = model or MODEL
     write_json(path, st)
     return st["agent_calls"]
 
@@ -104,19 +108,20 @@ def write_json(path, obj):
     os.replace(tmp, path)
 
 
-def run_review(rdir, snap, phase, step, prompt, key):
+def run_review(rdir, snap, phase, step, prompt, key, model=None):
     """Run the auditor on snap; returns (json object or {_error}, reply text)."""
+    model = model or MODEL
     os.makedirs(f"{rdir}/agent-logs", exist_ok=True)
-    n = next_call(rdir)
+    n = next_call(rdir, model)
     base = f"{rdir}/.extreview/{phase}-{step}"
     shutil.rmtree(base, ignore_errors=True)
-    env = private_config(base)
+    env = private_config(base, model)
     log = f"{rdir}/agent-logs/{n:03d}-{phase}-{step}-auditor.jsonl"
     with open(log.replace(".jsonl", ".prompt.md"), "w") as f:
         f.write(HEADER + prompt)
     cmd = ["opencode", "run", "--agent", "auditor", "--format", "json", "--dir", snap,
            "--title", f"external {phase} {step}", HEADER + prompt]
-    print(f"external review: {MODEL} on {snap} (log {log})", flush=True)
+    print(f"external review: {model} on {snap} (log {log})", flush=True)
     with open(log, "w") as out:
         try:
             subprocess.run(cmd, cwd=snap, env=env, stdout=out, stderr=subprocess.STDOUT,
@@ -432,6 +437,87 @@ def confirm(a):
     return 0
 
 
+OSADO_HEAD = """You are the last reviewer of an os-autoinst-distri-opensuse pull request
+before it goes to human reviewers: a senior SUSE QE engineer who reviews
+openQA tests every day. Internal review rounds already approved it. The
+humans who review it next are colleagues with little time; every
+finding they make costs a day. Find everything they or the osado AI
+reviewer (os-autoinst-review) would find. Be very strict. Nits count.
+
+PR: {url}  (still a draft; head {head})
+Read INDEX.md first. The bundle holds:
+- files/: every changed file at the head; master/: the template and the
+  shared code on origin/master (libavif.pm, testLibavif/runtest,
+  helper.sh, agnosticTestRunner.pm, t/62, the schedule file before the
+  change); change.diff; commit.txt (the commit message); pr_title.txt
+  and pr_body.md (the PR as reviewers see it, VR table included).
+- phase/: report.json, vr/*.json (every verification job with its
+  results), vr_table.md, review-*.json (the internal rounds), logs/.
+- agent/: the master prompt and the lessons; they are the rules.
+
+Check at least: does the test run the real suite and can it fail; does
+every file match the template except the package values; osado rules
+(headers, trup flag, record_info glob, run_timeout reason, metadata,
+naming, schedule placement and side effects); every claim in the PR body
+and the commit message against vr/*.json and the logs; the VR matrix
+(head, flavors of the production suite, transactional, arches, recent
+source jobs, footnotes for non-pass rows); commit rules (gitlint, 72
+columns, Assisted-by); style (no em or en dashes, no AI wording, no
+series talk, no unverifiable numbers). Do not report taste or ask for
+more than the rules require.
+
+Verdict "approve" only when there is nothing to correct, then
+"findings" is empty. Otherwise "changes_requested" with every finding,
+nits included. Reply with one JSON object:
+{{"verdict": "approve|changes_requested", "summary": "2 to 4 sentences",
+  "findings": [{{"severity": "blocker|major|minor|nit", "where": "file:line, job or PR body",
+                 "problem": "...", "fix": "concrete fix", "who_would_catch": "human|bot|ci"}}]}}
+"""
+
+
+def osado(a):
+    """Final external review of an integration-mode PR (bin/integrate.py).
+
+    The container wrote <pkg>/osado/extreview-request-N.json and the
+    bundle <pkg>/osado/extreview-N/; the verdict goes to
+    <pkg>/osado/extreview-N.json, which the container polls.
+    """
+    pkg, n = a.package, int(a.round)
+    rdir = f"{RES}/{pkg}"
+    pd = f"{rdir}/osado"
+    req = json.load(open(f"{pd}/extreview-request-{n}.json"))
+    out = f"{pd}/extreview-{n}.json"
+    if os.path.exists(out):
+        print(json.dumps({"package": pkg, "round": n, "skipped": "already reviewed"}))
+        return 0
+    snap = f"{pd}/extreview-{n}-snap"
+    shutil.rmtree(snap, ignore_errors=True)
+    shutil.copytree(f"{pd}/extreview-{n}", snap)
+    snapshot_phase(pd, f"{snap}/phase")
+    if os.path.isdir(f"{pd}/vr"):
+        shutil.copytree(f"{pd}/vr", f"{snap}/phase/vr", dirs_exist_ok=True)
+    data = E.get("ENABLER_DATA", "")
+    os.makedirs(f"{snap}/agent", exist_ok=True)
+    for f in glob.glob(f"{data}/*_PROMPT.md") + glob.glob(f"{data}/LESSONS*.md"):
+        shutil.copy(f, f"{snap}/agent/")
+    idx = ["# Snapshot index", ""] + sorted(
+        os.path.relpath(x, snap) for x in glob.glob(f"{snap}/**", recursive=True) if os.path.isfile(x))
+    open(f"{snap}/INDEX.md", "w").write("\n".join(idx) + "\n")
+    prompt = OSADO_HEAD.format(url=req.get("pr", ""), head=req.get("head", "")[:10])
+    obj, _ = run_review(rdir, snap, "osado", f"extreview{n}", prompt, "verdict", OSADO_MODEL)
+    if "_error" not in obj:
+        obj["_model"] = OSADO_MODEL
+        obj["_head"] = req.get("head")
+    write_json(out, obj)
+    shutil.rmtree(snap, ignore_errors=True)
+    outcome = ("error" if "_error" in obj else "clean" if not obj.get("findings") else "findings")
+    write_learnings(pkg, f"extreview{n}", req.get("pr", ""), outcome, obj, None)
+    print(json.dumps({"package": pkg, "round": n, "verdict": obj.get("verdict"),
+                      "findings": counts(obj), "model": OSADO_MODEL,
+                      "usd": cost_of(rdir, "osado", f"extreview{n}")["usd"]}))
+    return 0 if "_error" not in obj else 1
+
+
 def write_learnings(pkg, phase, url, outcome, first, second):
     L = [f"# {pkg}: external audit {phase}", "", f"Request: {url}", f"Outcome: {outcome}", "",
          "## Audit findings"]
@@ -447,18 +533,21 @@ def write_learnings(pkg, phase, url, outcome, first, second):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=("selfreview", "audit", "confirm"))
+    ap.add_argument("cmd", choices=("selfreview", "audit", "confirm", "osado"))
     ap.add_argument("package", nargs="?")
     ap.add_argument("--ts", default="")
     ap.add_argument("--scope", default="prompt,lessons,infra")
     ap.add_argument("--target", default="factory")
     ap.add_argument("--url", default="")
     ap.add_argument("--phase", default="")
+    ap.add_argument("--round", default="1")
     a = ap.parse_args()
     if a.cmd == "selfreview":
         return selfreview(a)
     if not a.package:
         ap.error("package needed")
+    if a.cmd == "osado":
+        return osado(a)
     return audit(a) if a.cmd == "audit" else confirm(a)
 
 

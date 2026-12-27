@@ -97,6 +97,22 @@ def providers():
     return json.dumps({"provider": prov}, indent=2)
 
 
+def openqa_client():
+    """Only the o3 section of the openQA client config: the integration mode
+    clones verification jobs on openqa.opensuse.org and nowhere else."""
+    src = configparser.RawConfigParser()
+    src.read(path("OPENQA_CLIENT_CONF"))
+    host = E.get("OPENQA_HOST_NAME", "openqa.opensuse.org")
+    if not src.has_section(host):
+        sys.exit(f"OPENQA_CLIENT_CONF has no [{host}] section")
+    out = [f"[{host}]"]
+    for k in ("key", "secret"):
+        if not src.has_option(host, k):
+            sys.exit(f"OPENQA_CLIENT_CONF [{host}] has no {k}")
+        out.append(f"{k} = {src.get(host, k)}")
+    return "\n".join(out) + "\n"
+
+
 def main():
     put("te_oscrc", oscrc())
     put("te_ssh_ibs", read("SSH_KEY_IBS"))
@@ -112,6 +128,12 @@ def main():
         put("te_vertex_adc", "{}")         # no Vertex model in use
     put("te_ibs_gitea_token", read("IBS_GITEA_TOKEN").strip())
     put("te_bugzilla_key", read("BUGZILLA_KEY").strip())
+    # Integration mode: a GitHub token of GH_USER (push to the fork, PRs,
+    # labels, review requests, comments) and the o3 API key.
+    if E.get("GITHUB_TOKEN_FILE"):
+        put("te_github_token", read("GITHUB_TOKEN_FILE").strip())
+    if E.get("OPENQA_CLIENT_CONF"):
+        put("te_openqa_client", openqa_client())
 
 
 if __name__ == "__main__":

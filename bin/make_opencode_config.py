@@ -16,6 +16,7 @@ with open(sys.argv[1]) as f:
 worker = os.environ.get("WORKER_MODEL", "helmcode/deepseek-v4-flash")
 reviewer = os.environ.get("REVIEWER_MODEL", "helmcode/deepseek-v4-flash")
 functional = os.environ.get("ENABLER_MODE", "unit") == "functional"
+integration = os.environ.get("ENABLER_MODE", "unit") == "integration"
 
 PERMS = ["read", "edit", "glob", "grep", "list", "bash", "task", "skill", "lsp",
          "todoread", "todowrite", "webfetch", "websearch", "codesearch",
@@ -39,6 +40,14 @@ publish = ["osc ci*", "osc commit*", "osc sr*", "osc submitreq*", "osc rq*",
            "osc -A * maintenancerequest*", "osc -A * commit*",
            "git push*", "git commit*", "git-obs*", "tea *", "*rm -rf*"]
 
+# GitHub and openQA writes: the integration orchestrator makes them from the
+# agents' files. Denied for both agents (the guard blocks them as well).
+remote_writes = ["gh pr create*", "gh pr edit*", "gh pr merge*", "gh pr comment*",
+                 "gh pr review*", "gh pr ready*", "gh pr close*", "gh pr reopen*",
+                 "gh issue comment*", "gh label*", "gh api *-X *", "gh api *--method*",
+                 "gh api *-f *", "gh api *-F *", "gh api *--field*", "gh api *--input*",
+                 "openqa-clone*", "openqa-client*", "openqa-cli *-X *", "openqa-cli *--method*",
+                 "*/usr/bin/gh *", "*/usr/bin/openqa-*", "*github.token*"]
 # Raw HTTP writes would bypass the guard wrappers (they only see osc, git,
 # git-obs and tea). Denied for both agents; this is a pattern filter, not
 # a sandbox: the real boundary is what the credentials may do.
@@ -79,15 +88,19 @@ cfg = {
             "mode": "primary",
             "model": worker,
             "description": ("Ships upstream functional tests as a -tests subpackage"
-                            if functional else "Enables upstream unit tests in a package"),
+                            if functional else
+                            "Writes an openQA-agnostic osado test for a -tests subpackage"
+                            if integration else "Enables upstream unit tests in a package"),
             "permission": allow_all(
-                bash=dict({"*": "allow"}, **{p: "deny" for p in raw_http_writes + gate_writes})),
+                bash=dict({"*": "allow"}, **{p: "deny" for p in
+                                             raw_http_writes + gate_writes + remote_writes})),
         },
         "reviewer": {
             "mode": "primary",
             "model": reviewer,
             "description": ("Reviews a -tests subpackage change, read only" if functional
-                            else "Reviews a test enablement change, read only"),
+                            else "Reviews an osado openQA test pull request, read only"
+                            if integration else "Reviews a test enablement change, read only"),
             # Writes its verdict file with a bash heredoc; edit is denied.
             # doom_loop deny refuses an identical tool call repeated in a row
             # (a stuck model) instead of asking; nothing ever prompts.
@@ -95,7 +108,8 @@ cfg = {
                 doom_loop="deny",
                 edit="deny",
                 bash=dict({"*": "allow"},
-                          **{p: "deny" for p in publish + raw_http_writes + gate_writes})),
+                          **{p: "deny" for p in publish + raw_http_writes + gate_writes +
+                             remote_writes})),
         },
     },
 }
@@ -121,7 +135,8 @@ for item in [x.strip() for x in os.environ.get("MODEL_LIMITS", "").split(",") if
 
 # Shadow verdicts stay out of the real run: the worker and the primary
 # reviewer may not read them (or the shadows' result views).
-NO_SHADOW = {"*shadow-*": "deny"}
+NO_SHADOW = {"*shadow-*": "deny", "*github.token*": "deny", "*/.config/openqa/*": "deny",
+             "*/.config/gh/*": "deny"}
 for a in ("worker", "reviewer", "curator"):
     perm = cfg["agent"][a]["permission"]
     for k in ("read", "glob", "grep", "list", "external_directory"):

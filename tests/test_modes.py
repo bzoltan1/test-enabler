@@ -599,8 +599,23 @@ class HostModeSelection(unittest.TestCase):
         self.assertNotEqual(rc, 0)
 
     def test_unknown_mode(self):
-        rc, out = self.common("--mode", "integration")
+        rc, out = self.common("--mode", "bogus")
         self.assertEqual(rc, 2)
+
+    def test_integration_mode_needs_its_data(self):
+        rc, out = self.common("--mode", "integration")
+        self.assertNotEqual(rc, 0)
+        self.assertIn("ENABLER_DATA_INTEGRATION", out)
+
+    def test_integration_mode(self):
+        conf = f"{self.tmp}/conf-int"
+        open(conf, "w").write(open(self.conf).read() +
+                              f"ENABLER_DATA_INTEGRATION={self.tmp}/int-data\n")
+        rc, out = self.common("p1", "--mode", "integration", conf=conf)
+        self.assertEqual(rc, 0, out)
+        self.assertIn(f"mode=integration data={self.tmp}/int-data "
+                      "results=results-integration list=integration_order.csv "
+                      "c=ti-a_b v=ti-work-a args=p1", out)
 
     def test_only_mode(self):
         rc, out = self.common("--mode", "functional", ENABLER_ONLY_MODE="unit")

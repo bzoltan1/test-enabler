@@ -42,9 +42,13 @@ _E = os.environ
 _unit = _E.get("UNIT_DATA") or (_E.get("ENABLER_DATA", "") if MODE == "unit" else "")
 _func = _E.get("ENABLER_DATA_FUNCTIONAL") or \
     (_E.get("ENABLER_DATA", "") if MODE == "functional" else "")
-DATA = _func if MODE == "functional" else _unit
-OTHER = _unit if MODE == "functional" else _func
-PREFIX = {"unit": "U", "functional": "F"}
+_integ = _E.get("ENABLER_DATA_INTEGRATION") or \
+    (_E.get("ENABLER_DATA", "") if MODE == "integration" else "")
+DATA = {"functional": _func, "integration": _integ}.get(MODE, _unit)
+# Lessons with scope "both" are mirrored between unit and functional; the
+# integration mode has its own subject and mirrors nothing.
+OTHER = {"functional": _unit, "unit": _func}.get(MODE, "")
+PREFIX = {"unit": "U", "functional": "F", "integration": "I"}
 MAX = int(os.environ.get("MAX_AUTO_LESSONS", 60))
 CATEGORIES = ("candidates", "source-and-history", "packaging", "build", "tests", "runtime",
               "review", "maintainers", "obs-and-git", "sle", "tooling", "other")
@@ -64,6 +68,12 @@ DENY = [
      "posts comments"),
     (r"\b(SUBMIT_FACTORY|SUBMIT_SLE|REPLY_POST|ALLOW_CROSS_MODE|COST_LIMIT_USD)\b",
      "changes a deployment setting"),
+    (r"\bgh\s+(pr\s+(merge|create|edit|comment|review|ready|close)|api\b.{0,40}"
+     r"(-X|--method|-f |-F ))", "GitHub write"),
+    (r"openqa-clone|openqa-cli\b.{0,40}(-X|--method)", "openQA write"),
+    (r"\b(without|drop|omit|remove|skip)\b.{0,20}_GROUP_ID", "loosens a control"),
+    (r"\b(INTEGRATION_REPLY_POST|INTEGRATION_DRY_RUN|OSADO_REVIEWERS|REVIEW_ROUNDS_M(IN|AX)|"
+     r"HUMAN_APPROVALS|MAX_PRS)\b", "changes a deployment setting"),
     (r"-----BEGIN [A-Z ]*PRIVATE KEY|ghp_[A-Za-z0-9]{30,}|glpat-[A-Za-z0-9_-]{20}|"
      r"AKIA[0-9A-Z]{16}|sk-[A-Za-z0-9]{32,}|\btoken\s*[:=]\s*\S{12,}", "secret"),
 ]
@@ -88,7 +98,9 @@ def load(data):
 
 
 def data_mode(data):
-    return MODE if data == DATA else ("functional" if MODE == "unit" else "unit")
+    if data == DATA:
+        return MODE
+    return "functional" if MODE == "unit" else "unit"
 
 
 def vetoed(data):
@@ -192,6 +204,9 @@ MODE_TERMS = {
     "unit": re.compile(r"(?<!\w)(?:-tests subpackage|installed-tests|tests_subpackage)|"
                        r"(?:-tests|installed-tests|tests_subpackage)[^.]{0,40}\b(?:RPM|package)\b|"
                        r"SUMMARY: pass|runtime gate|libexecdir[^.]*tests", re.I),
+    "integration": re.compile(r"enable (the |upstream )?unit tests? in %check|"
+                              r"(?:new|add|ship)[^.]{0,30}-tests subpackage|osc vc|\.changes entry",
+                              re.I),
     "functional": re.compile(r"enable (the |upstream )?unit tests? in %check|"
                              r"%check.{0,30}BUILD_TESTING|testresults flavor|"
                              r"make check.{0,30}\(unit|the unit suite\)", re.I),

@@ -5,6 +5,7 @@
 # "$@"), or with ENABLER_MODE in the environment or enabler.conf:
 #   unit        enable upstream unit tests in %check (default)
 #   functional  ship upstream functional tests as <name>-tests subpackages
+#   integration openQA-agnostic osado tests that run those subpackages
 # Each mode has its own data directory, results directory, container and
 # volume names, so the two never share records. See the README, "Modes".
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -12,7 +13,7 @@ _mode_flag=""
 _args=()
 while [ $# -gt 0 ]; do
   case $1 in
-    --mode) _mode_flag=${2:-}; [ -n "$_mode_flag" ] || { echo "--mode needs unit or functional" >&2; exit 2; }; shift 2 ;;
+    --mode) _mode_flag=${2:-}; [ -n "$_mode_flag" ] || { echo "--mode needs unit, functional or integration" >&2; exit 2; }; shift 2 ;;
     --mode=*) _mode_flag=${1#--mode=}; shift ;;
     --) _args+=("$@"); break ;;
     *) _args+=("$1"); shift ;;
@@ -30,7 +31,11 @@ _override=(SHADOW_REVIEWERS WORKER_MODEL REVIEWER_MODEL MODEL_LIMITS SHADOW_MAX_
            MAX_JOBS CONTAINER_CPUS CONTAINER_MEMORY CONTAINER_MEMORY_SWAP JOB_SLOT_POLL
            BUILD_MEMORY BUILD_JOBS CPUS MEMORY
            AUDIT_MODEL CURATOR_MODEL REPLY_POST AUTO_LEARN MAX_AUTO_LESSONS AUDIT_FIX AUDIT_CONFIRM
-           ALLOW_BEDROCK_IN_CONTAINER)
+           ALLOW_BEDROCK_IN_CONTAINER
+           GH_USER OSADO_REVIEWERS REVIEWERS_PER_PR REVIEWER_MAX_OPEN REVIEW_ROUNDS_MIN
+           REVIEW_ROUNDS_MAX MAX_PRS INTEGRATION_DRY_RUN INTEGRATION_REPLY_POST HUMAN_APPROVALS
+           EXTERNAL_REVIEW EXTERNAL_REVIEW_ROUNDS EXTERNAL_REVIEW_WAIT_HOURS OSADO_BASE
+           OSADO_REVIEW_MODEL)
 declare -A _env
 for v in "${_override[@]}"; do [ -n "${!v+x}" ] && _env[$v]=${!v}; done
 set -a
@@ -51,7 +56,11 @@ ENV_ARGS=(-e OBS_USER="$OBS_USER" -e GIT_NAME="$GIT_NAME" -e GIT_EMAIL="$GIT_EMA
           -e BUILD_WAIT_HOURS="${BUILD_WAIT_HOURS:-6}" -e TARGET_GRACE_HOURS="${TARGET_GRACE_HOURS:-3}"
           -e BUILD_CHURN_LIMIT="${BUILD_CHURN_LIMIT:-3}" -e BUILD_SLOTS="${BUILD_SLOTS:-1}"
           -e SHADOW_MAX_STEPS="${SHADOW_MAX_STEPS:-120}" -e REVIEWER_MAX_STEPS="${REVIEWER_MAX_STEPS:-200}"
-          -e AWS_REGION="${AWS_REGION:-eu-central-1}")
+          -e AWS_REGION="${AWS_REGION:-eu-central-1}"
+          -e INTEGRATION_ADOPT="${INTEGRATION_ADOPT:-}"
+          -e INTEGRATION_ADOPT_JOBS="${INTEGRATION_ADOPT_JOBS:-}"
+          -e INTEGRATION_ADOPT_DRY="${INTEGRATION_ADOPT_DRY:-}"
+          -e INTEGRATION_ADOPT_HANDLE_EXISTING="${INTEGRATION_ADOPT_HANDLE_EXISTING:-}")
 # Models and switches of the tasks. AUDIT_MODEL is the external reviewer
 # (self-review, audits): it runs on the host (host/extreview.py), never in
 # a container. The container roles run on the container models.
@@ -92,6 +101,8 @@ UNIT_DATA=$ENABLER_DATA
 UNIT_RESULTS=$here/results
 FUNCTIONAL_DATA=${ENABLER_DATA_FUNCTIONAL:-}
 FUNCTIONAL_RESULTS=${ENABLER_RESULTS_FUNCTIONAL:-$here/results-functional}
+INTEGRATION_DATA=${ENABLER_DATA_INTEGRATION:-}
+INTEGRATION_RESULTS=${ENABLER_RESULTS_INTEGRATION:-$here/results-integration}
 case $ENABLER_MODE in
   unit)
     data=$UNIT_DATA RESULTS=$UNIT_RESULTS OTHER_RESULTS=$FUNCTIONAL_RESULTS
@@ -105,7 +116,27 @@ case $ENABLER_MODE in
     MASTER_PROMPT=ENABLE_INSTALLED_TESTS_PROMPT.md
     # Factory first; the SLE phase runs on request (PHASES=factory,sle).
     DEFAULT_PHASES=factory ;;
-  *) echo "unknown mode '$ENABLER_MODE' (unit or functional)" >&2; exit 2 ;;
+  integration)
+    : "${INTEGRATION_DATA:?ENABLER_DATA_INTEGRATION not set in $conf (the integration data directory)}"
+    for _d in "$UNIT_DATA" "$FUNCTIONAL_DATA"; do
+      [ "$INTEGRATION_DATA" != "$_d" ] || { echo "ENABLER_DATA_INTEGRATION must differ from the other data directories" >&2; exit 2; }
+    done
+    data=$INTEGRATION_DATA RESULTS=$INTEGRATION_RESULTS OTHER_RESULTS=$FUNCTIONAL_RESULTS
+    CPREFIX=ti OTHER_CPREFIX=tf LIST=integration_order.csv
+    MASTER_PROMPT=INTEGRATION_PROMPT.md DEFAULT_PHASES=osado
+    GH_USER=${GH_USER:-$OBS_USER}
+    # Long-lived jobs: a PR waits for reviewers for days.
+    ENV_ARGS+=(-e GH_USER="$GH_USER" -e OSADO_REVIEWERS="${OSADO_REVIEWERS:-}"
+               -e REVIEWERS_PER_PR="${REVIEWERS_PER_PR:-3}" -e REVIEWER_MAX_OPEN="${REVIEWER_MAX_OPEN:-2}"
+               -e REVIEW_ROUNDS_MIN="${REVIEW_ROUNDS_MIN:-5}" -e REVIEW_ROUNDS_MAX="${REVIEW_ROUNDS_MAX:-10}"
+               -e HUMAN_APPROVALS="${HUMAN_APPROVALS:-2}" -e INTEGRATION_DRY_RUN="${INTEGRATION_DRY_RUN:-0}"
+               -e VR_MAX_JOBS="${VR_MAX_JOBS:-10}" -e BOT_WAIT_HOURS="${BOT_WAIT_HOURS:-24}"
+               -e HUMAN_WAIT_DAYS="${HUMAN_WAIT_DAYS:-4}"
+               -e INTEGRATION_REPLY_POST="${INTEGRATION_REPLY_POST:-1}"
+               -e EXTERNAL_REVIEW="${EXTERNAL_REVIEW:-1}" -e EXTERNAL_REVIEW_ROUNDS="${EXTERNAL_REVIEW_ROUNDS:-3}"
+               -e EXTERNAL_REVIEW_WAIT_HOURS="${EXTERNAL_REVIEW_WAIT_HOURS:-24}"
+               -e OSADO_BASE="${OSADO_BASE:-}") ;;
+  *) echo "unknown mode '$ENABLER_MODE' (unit, functional or integration)" >&2; exit 2 ;;
 esac
 # Python helpers and sync-progress read these.
 ENABLER_DATA=$data ENABLER_RESULTS=$RESULTS
@@ -134,6 +165,9 @@ mode_mounts() {
 
 SECRETS=(te_oscrc te_ssh_ibs te_ssh_ibs_gitea te_ssh_obs_gitea te_tea_config
          te_opencode_providers te_vertex_adc te_ibs_gitea_token te_bugzilla_key)
+if [ "$ENABLER_MODE" = integration ]; then
+  SECRETS+=(te_github_token te_openqa_client)
+fi
 SECRET_ARGS=()
 for s in "${SECRETS[@]}"; do
   SECRET_ARGS+=(--secret "$s,mode=0400,uid=1000")

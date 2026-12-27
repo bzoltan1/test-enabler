@@ -40,15 +40,20 @@ AGENT_DIR = E.get("ENABLER_AGENT_DIR", "/opt/enabler/agent")
 # functional: ship the upstream functional tests as a <name>-tests
 # subpackage and prove they run installed (runtime gate).
 MODE = E.get("ENABLER_MODE", "unit")
-if MODE not in ("unit", "functional"):
-    sys.exit(f"ENABLER_MODE must be unit or functional, not {MODE!r}")
+# integration: openQA-agnostic osado tests for the -tests subpackages; its
+# package runs are driven by bin/integrate.py, which reuses Run from here.
+if MODE not in ("unit", "functional", "integration"):
+    sys.exit(f"ENABLER_MODE must be unit, functional or integration, not {MODE!r}")
 FUNCTIONAL = MODE == "functional"
+INTEGRATION = MODE == "integration"
 PROMPT = f"{AGENT_DIR}/prompts/" + ("ENABLE_INSTALLED_TESTS_PROMPT.md" if FUNCTIONAL
+                                    else "INTEGRATION_PROMPT.md" if INTEGRATION
                                     else "ENABLE_TESTS_PROMPT.md")
 LESSONS = f"{AGENT_DIR}/lessons"
 IBS_API = E.get("IBS_API", "")
 IBS_GITEA = E.get("IBS_GITEA", "")
-FIX_ORDER = "/data/tests_fix_order.csv" if FUNCTIONAL else "/data/sle15_fix_order.csv"
+FIX_ORDER = ("/data/tests_fix_order.csv" if FUNCTIONAL else
+             "/data/integration_order.csv" if INTEGRATION else "/data/sle15_fix_order.csv")
 OBS_USER = E["OBS_USER"]
 # Each mode branches into its own projects and git branches, so the two
 # never edit, supersede or revoke each other's work (the guard enforces it).
