@@ -666,6 +666,35 @@ class Respond(unittest.TestCase):
         self.assertEqual(calls, [["carol"]])
 
 
+    def test_no_re_review_request_for_someone_who_approved_the_head(self):
+        t = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, t)
+        r = fake_irun(t)
+        r.save = lambda: None
+        p = r.ph(I.PH)
+        p.update(head="h1", pr={"url": "u", "number": 1})
+        calls = []
+        r.git = lambda *a, **k: "h1"
+        r.api = lambda path, paginate=True: [review("carol", "APPROVED", commit="h1")]
+        r.pr_reviewers = lambda n, logins: calls.append(sorted(logins))
+        r.pr_comment = lambda *a, **k: {"id": 1}
+        r.refresh_body = lambda: None
+        r.gh = lambda *a, **k: ""
+        r.worker = lambda *a, **k: None
+        r.reviewed = lambda *a, **k: {"verdict": "approve"}
+        r.get_report = lambda *a, **k: {"outcome": "ready"}
+        d = f"{r.rdir}/respond-1"
+        os.makedirs(d)
+        items = [{"key": "review-1", "type": "review", "id": 1, "author": "carol",
+                  "state": "COMMENTED", "body": "LGTM"}]
+        json.dump({"items": [{"key": "review-1", "author": "carol",
+                              "decision": "reply_only"}], "change": False},
+                  open(f"{d}/analysis.json", "w"))
+        open(f"{d}/reply-review-1.md",
+             "w").write("Thanks. Would you be fine approving the PR formally?")
+        r.respond(items, {"head": {"sha": "h1"}})
+        self.assertEqual(calls, [])
+
     def test_reply_lint_blocks_posting(self):
         t = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, t)

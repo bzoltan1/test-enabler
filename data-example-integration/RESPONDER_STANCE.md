@@ -141,8 +141,10 @@ opposite requests from two reviewers) goes to `ask_owner`.
 
 The orchestrator asks the person whose comment was answered for a review,
 whether or not the round pushed, and asks earlier approvers again after a
-push. That request is how they can approve, so never ask for it in the
-reply text.
+push, because that approval was for the old head. It never asks someone
+whose latest review already approved the current head, and never while a
+request is already pending. That request is how they can approve, so
+never ask for it in the reply text.
 
 ## Decisions (analysis.json)
 

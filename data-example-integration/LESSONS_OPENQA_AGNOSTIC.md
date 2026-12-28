@@ -394,6 +394,13 @@ review; round 1 (correctness) requested changes. What it taught:
   and re-requests the earlier approvers after a push. The request is what
   lets them approve; the reply text does not ask for it.
 
+- **Never re-request a review from someone who approved the head.** A
+  push re-requests the approvers of the old head, whose approval is stale,
+  but an answered comment from someone whose latest review approved the
+  current head gets no request, and nobody with a pending request is asked
+  again. Evidence: a short comment after an approval triggered a second
+  request, which also kept a pending request open against the merge rule.
+
 ## Evidence the reviewer reads (first batch, 2026-12-28)
 
 - **A bundle names its refs.** `base/` is the branch base, and for a

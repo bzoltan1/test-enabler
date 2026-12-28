@@ -1938,9 +1938,13 @@ End with one line: REPORT WRITTEN.""")
         os.makedirs(d, exist_ok=True)
         json.dump(items, open(f"{d}/items.json", "w"), indent=1)
         head_before = self.git("rev-parse", "HEAD")
-        approved_before = [a for a, v in latest_reviews(
-            self.api(f"repos/{UPSTREAM}/pulls/{p['pr']['number']}/reviews")).items()
-            if v["state"] == "APPROVED" and a not in (GH_USER,) and not is_bot(a)]
+        lat = latest_reviews(self.api(f"repos/{UPSTREAM}/pulls/{p['pr']['number']}/reviews"))
+
+        def approvers_on(sha):
+            return {a for a, v in lat.items()
+                    if v["state"] == "APPROVED" and v["commit"] == sha
+                    and a not in (GH_USER, BOT) and not is_bot(a)}
+        approved_before = approvers_on(head_before)
         msg = self.header(f"respond {n}") + f"""
 New activity on the PR {p['pr']['url']} (head {short((pr.get('head') or {}).get('sha'))}):
 {d}/items.json
@@ -2012,9 +2016,13 @@ End with one line: ANALYSIS WRITTEN."""
         # again too.
         addressed = {x.get("author") for x in analysis.get("items") or []
                      if x.get("decision") in ("change", "reply_only", "decline_with_reason")}
-        again = set(addressed)
+        head_now = self.git("rev-parse", "HEAD")
+        approved_now = approvers_on(head_now)      # head_before when nothing was pushed
+        pending = {u.get("login") for u in pr.get("requested_reviewers") or []}
+        again = {a for a in addressed if a not in approved_now and a not in pending}
         if changed:
-            again |= set(approved_before)
+            # Their approval was for the old head and is stale now.
+            again |= set(approved_before) - approved_now - pending
         again = sorted(a for a in again
                        if a and a not in (BOT, GH_USER, "CI") and not is_bot(a))
         if again:
