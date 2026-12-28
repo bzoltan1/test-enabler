@@ -1390,6 +1390,9 @@ End with one line: REPORT WRITTEN."""
 
     def vr_until_green(self, tag, context):
         """Run the plan; on a miss the worker analyses and fixes (max 2 times)."""
+        p = self.ph(PH)
+        if p.get("head") and self.git("rev-parse", "HEAD") != p["head"]:
+            self.publish()          # the PR must carry the head we verify
         for attempt in range(1, 4):
             res = self.run_vr(tag if attempt == 1 else f"{tag}-{attempt}")
             self.refresh_body()
