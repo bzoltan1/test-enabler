@@ -189,6 +189,18 @@ def strip_code(text):
     return t
 
 
+def address_reply(text, author, inline=False):
+    """Exactly one address: the orchestrator adds it, the draft never does."""
+    t = re.sub(r"\s+", " ", (text or "").strip())
+    if author:
+        t = re.sub(rf"(?i)@{re.escape(author)}\b[ ,]*", "", t)
+        t = re.sub(r"\s+([.,;!?])", r"\1", t)
+        t = re.sub(r"^\s*[.,;!?]\s*", "", t).strip()
+    if inline or not author:
+        return t
+    return f"@{author} {t}".strip() if t else f"@{author}"
+
+
 def lint_reply(text):
     """The style guide of the responder stance, as far as code can check it."""
     probs = []
@@ -218,6 +230,9 @@ def lint_reply(text):
         probs.append("thanks more than once")
     if STEER.search(prose):
         probs.append("talks to or about the review bot")
+    if re.search(r"(?<![\w/])@[A-Za-z0-9][A-Za-z0-9-]*", prose):
+        probs.append("mentions a reviewer; the orchestrator adds the mention once, "
+                     "so do not write @handle or the name yourself")
     return probs
 
 
@@ -1837,7 +1852,9 @@ and verified.
 For every item with decision change, reply_only or decline_with_reason
 write the reply text to {d}/reply-<key>.md, following the style rules
 of the stance exactly (no colon outside code and links, no dashes, no
-restating, brief, one thank-you). Inline comments get their own reply.
+restating, brief, one thank-you). Never write the reviewer's handle or
+name: the orchestrator adds one mention to a PR comment, and an inline
+reply needs none. Inline comments get their own reply.
 For type "ci", fix the cause; no reply. For the osado AI reviewer,
 apply what it suggests unless it is wrong; no reply to the bot.
 End with one line: ANALYSIS WRITTEN."""
@@ -1940,7 +1957,9 @@ Check:
    answers the point, and follows the style rules: no colon outside code
    and links, no em or en dash, does not restate the reviewer, does not
    state the obvious, brief, plain words, one thank-you, no flattery, no
-   talk about a series, automation or the bot.
+   talk about a series, automation or the bot. The reply must not write
+   the reviewer's handle or name; the orchestrator adds one mention, and
+   an inline reply needs none. A draft that mentions a handle is refused.
 Write {out} as JSON {{"verdict": "approve|changes_requested", "summary": "",
 "findings": [{{"severity": "blocker|major|minor|nit", "where": "", "problem": "", "fix": ""}}]}}.
 End with one line: REVIEW WRITTEN."""
@@ -1957,7 +1976,9 @@ End with one line: REVIEW WRITTEN."""
             it = by_key.get(x.get("key")) or {}
             if it.get("author") in (BOT, "CI") or is_bot(it.get("author") or ""):
                 continue                        # never answer the bot or CI
-            text = open(rf).read().strip()
+            author = it.get("author") or ""
+            text = address_reply(open(rf).read(), author,
+                                 inline=it.get("type") == "inline")
             if it.get("type") == "inline":
                 target = it.get("in_reply_to") or it.get("id")
                 if REPLY_POST and not DRY_RUN:
@@ -1968,8 +1989,7 @@ End with one line: REVIEW WRITTEN."""
                     if m:
                         posted.append(f"inline-{m.group(1)}")
             else:
-                general.append(text if it.get("author") in (None, "") or
-                               text.startswith("@") else f"@{it.get('author')} {text}")
+                general.append(text)
         if general and REPLY_POST and not DRY_RUN:
             body = "\n\n".join(general)
             bf = f"{d}/comment.md"

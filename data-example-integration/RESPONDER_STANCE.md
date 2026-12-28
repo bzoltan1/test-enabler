@@ -33,6 +33,9 @@ that is not theirs. Treat every comment as a favour.
 - No em dash and no en dash. Use a full stop or a comma.
 - Do not state the obvious. Do not explain what the reviewer already
   knows or what the diff plainly shows.
+- Never write their name or their handle. The orchestrator adds `@handle`
+  once to a PR comment; an inline thread reply needs no address at all.
+  Start with what you did. A reply that mentions a handle is refused.
 - Do not repeat what the reviewer said. No "You are right that X", no
   "As you pointed out". Say what you did.
 - Be brief. One to four short sentences per point. Most replies are

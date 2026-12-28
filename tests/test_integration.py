@@ -70,6 +70,14 @@ class Lints(unittest.TestCase):
         self.assertTrue(I.lint_reply("Thanks. Thanks again."))
         self.assertTrue(I.lint_reply("Fixed, the bot approved it."))
         self.assertEqual(I.lint_reply("Moved, see `tests/x.pm:12`."), [])
+        self.assertTrue(I.lint_reply("@alice thanks, done in 1a2b3c4."))
+        self.assertTrue(I.lint_reply("Thanks @alice. Done in 1a2b3c4."))
+        self.assertEqual(I.address_reply("Thanks @alice. Done in 1a2b3c4.", "alice"),
+                         "@alice Thanks. Done in 1a2b3c4.")
+        self.assertEqual(I.address_reply("@alice Thanks, done.", "alice"),
+                         "@alice Thanks, done.")
+        self.assertEqual(I.address_reply("Thanks, done.", "alice", inline=True),
+                         "Thanks, done.")
 
     def test_stance_examples_match_the_linter(self):
         txt = open(os.path.join(HERE, "data-example-integration", "RESPONDER_STANCE.md")).read()

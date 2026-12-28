@@ -359,6 +359,12 @@ review; round 1 (correctness) requested changes. What it taught:
   Evidence: the first batch pasted 43 to 70 line bodies with a hand-kept
   table and the external reviewer spent rounds on stale ids and timings.
 
+- **A reply addresses the reviewer once.** Never write `@handle` or their
+  name in the draft; the orchestrator prefixes one mention to a PR
+  comment and inline replies need none. Evidence: a posted reply read
+  "@ricardobranco777 Thanks @ricardobranco777." because the draft said the
+  handle and the posting added it again.
+
 ## Evidence the reviewer reads (first batch, 2026-12-28)
 
 - **A bundle names its refs.** `base/` is the branch base, and for a
