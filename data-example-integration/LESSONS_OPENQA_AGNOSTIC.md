@@ -421,6 +421,15 @@ review; round 1 (correctness) requested changes. What it taught:
   blocker or a major starts another round; asking for another round over
   nits exhausted the caps of gc, json-c and taglib.
 
+- **Unstacking a squash-merged base replays only the branch's own
+  commits.** Replaying from the base ref fails once the base PR is
+  squash-merged, because its commits never appear in master. Record the
+  base head when stacking, rebase `--onto origin/master <base head>`, then
+  check the PR's `mergeable` state; a dirty result needs a person.
+  Evidence: after the template merged, six child PRs were rebased onto the
+  wrong base, kept the base commits and were unmergeable until repaired by
+  hand.
+
 ## Automation and operations (second batch, 2026-12-28)
 
 - **Labels are bookkeeping.** Adding or removing a label is best effort; a

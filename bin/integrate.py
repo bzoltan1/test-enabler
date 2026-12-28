@@ -1004,6 +1004,8 @@ End with one line: REPORT WRITTEN."""
         if self.stacked():
             self.git("fetch", "-q", "origin",
                      f"+pull/{p['base_pr']}/head:refs/remotes/{p['base_ref']}", quiet=False)
+            p["base_head"] = self.git("rev-parse", p["base_ref"], check=False)
+            self.save()
         base = self.base()
         if not p.get("adopted"):
             helper = self.git("show", f"{base}:data/openqa_agnostic/lib/helper.sh", check=False)
@@ -1906,7 +1908,10 @@ End with one line: REPORT WRITTEN.""")
         if not base.get("merged"):
             return False
         self.git("fetch", "-q", "origin", "master")
-        old = self.base()
+        # Replay only the commits after the base head. Replaying from the
+        # base ref itself fails once the base PR is squash-merged, because
+        # those commits never appear in master and now conflict.
+        old = p.get("base_head") or self.base()
         r = self.sh([REAL["git"], "rebase", "--onto", "origin/master", old, "HEAD"],
                     cwd=self.repo, env=dict(self.token_env(), GIT_EDITOR="true"))
         if r.returncode != 0:
@@ -1922,6 +1927,12 @@ End with one line: REPORT WRITTEN.""")
         open(body_f, "w").write(re.sub(rf"^Depends on #{n}\.\s*\n+", "", body))
         self.log(f"#{n} merged: rebased on origin/master")
         self.publish()
+        time.sleep(10)
+        pr = self.api(f"repos/{UPSTREAM}/pulls/{p['pr']['number']}", paginate=False) or {}
+        if pr.get("mergeable") is False:
+            self.attention(f"unstack-dirty-{n}",
+                           f"#{n} merged and the branch was rebased, but GitHub still "
+                           f"reports the PR {pr.get('mergeable_state')}; inspect the history")
         self.vr_until_green("unstacked", f"after #{n} was merged")
         return True
 
