@@ -71,6 +71,13 @@ packages from other branch projects; keep out of its way.
   without network. Never fake its log or edit it; the orchestrator
   parses it and runs the gate again itself.
 - Never change `%check`, the main package payload or unrelated spec
+  text, except the test flavor's `%check` when the maintainer asks for it.
+- Exactly one request per package: an OBS SR to the devel project, or a
+  PR when `osc meta pkg <devel> <pkg>` has `<scmsync>`. Never open a PR
+  to `pool/*` for an OBS-devel package.
+- Branch projects are shared. The orchestrator disables `useforbuild`;
+  never trust a branch result that resolves against another branched
+  package.
 - Read narrowly. Never cat or sed a whole build or test log into the
   conversation: use `grep -n -m`, `tail -n 100` or the exact section,
   about 200 lines at most per call. Write what you learned to the report
@@ -78,7 +85,7 @@ packages from other branch projects; keep out of its way.
 - A step after the first may start in a fresh session. Begin by reading
   the phase `report.json`, `change.diff` and the logs you need, then
   continue; do not redo finished work.
-  text. Never accept, decline, merge or approve requests or PRs.
+- Never accept, decline, merge or approve requests or PRs.
 - Never post, edit or delete comments or reviews on requests and PRs.
   When asked to answer a maintainer, write the reply draft file; the
   orchestrator posts it after review, or a person does.

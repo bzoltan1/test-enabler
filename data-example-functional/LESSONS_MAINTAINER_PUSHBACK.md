@@ -83,6 +83,24 @@ different environment with different packages, kernel, libraries and
 configuration than the build system. It is opt-in and the payload is
 unchanged.
 
+Winning reply (gc, clibs/gc PR 1, comment 349606; the maintainer merged it within
+hours on 2026-12-13). Keep it this short, lead with his valid point, do not
+re-explain %check:
+
+> Thanks. You are right that %check is enough for the build-time safety net,
+> and this change leaves %check as it is. The installable package is for a
+> different layer. It lets QE and openQA run the same suite against the
+> installed package on a real system and wire it into the functional and
+> integration test workflow, which the build-time run cannot reach. Runtime
+> is a different environment with different packages, kernel, libraries and
+> configuration than the build system. It is opt-in and the main payload is
+> unchanged.
+
+It worked because it agreed on the build-time point in one line, named the
+runtime layer, kept the environment difference concrete, and closed with
+opt-in and payload unchanged. No defensiveness, no second explanation of
+%check.
+
 ### 3. Manual linking and manual stripping (fragile, use macros)
 Valid part: true. Hand gcc/ld/relink/chrpath/patchelf is fragile and breaks
 with upstream changes. A hand strip can produce empty or wrong -debuginfo and
@@ -207,6 +225,11 @@ Requirements that make it trustworthy:
   debuginfo, so the manual strip can go.
 - "Let us settle the criteria": once, for all packages.
 - Separate package: QE owned, version pinned, upstream package untouched.
+- "%check was not enough?" Winning reply (gc PR 1, merged on the spot):
+  agree that %check covers the build-time safety net and is unchanged, name
+  the different layer (QE and openQA on a real system, runtime with different
+  packages, kernel, libraries and config), close with opt-in and payload
+  unchanged. Short, no re-explaining %check.
 
 ## Index of the December 2026 cases
 - tiff 1403893 (spec complexity). Simplified packaging, kept a small RUNPATH
@@ -215,8 +238,8 @@ Requirements that make it trustworthy:
   useful"; the separate package you own was offered for re2c).
 - tpm2.0-tools 1405280 (tests only packaged, not run in OBS; answer: openQA,
   QE and customers at runtime).
-- gc clibs/gc PR 1 (was %check not enough; answer: runtime layer and a
-  different environment).
+- gc clibs/gc PR 1 (was %check not enough; the section 2 winning reply got an
+  immediate merge on 2026-12-13).
 - libmspack 1404983, libidn, libidn2, taglib (manual linking, stripping,
   patch, flakiness, multibuild alternative).
 - valkey 1405545 (freeze plus flaky suite; `%check` is `|| true`).

@@ -105,6 +105,112 @@ BAD_CODES = {"failed", "unresolvable", "broken"}
 WAIT_CODES = {"scheduled", "blocked"}
 
 
+OBS_API = E.get("OBS_API", "https://api.opensuse.org")
+# Maintainers whose packages must get no -tests submit request or PR.
+# The list is a deployment policy, not code: set MAINTAINER_BLOCK in
+# enabler.conf (comma separated OBS logins). Empty means nobody is blocked.
+MAINTAINER_BLOCK = {x.strip().lower() for x in
+                    E.get("MAINTAINER_BLOCK", "").split(",") if x.strip()}
+_KEEP_GROUP = {"factory-maintainers"}
+_group_cache = {}
+
+
+def _osc_out(*args):
+    try:
+        r = subprocess.run(["osc", "-A", OBS_API, *args],
+                           capture_output=True, text=True, timeout=180)
+    except Exception:
+        return None
+    return r.stdout if r.returncode == 0 else None
+
+
+def _osc_out_retry(*args, tries=4, delay=5):
+    """Retry transient OBS/API failures instead of treating them as policy."""
+    for attempt in range(tries):
+        out = _osc_out(*args)
+        if out is not None:
+            return out
+        if attempt + 1 < tries:
+            time.sleep(delay * (attempt + 1))
+    return None
+
+
+def _maint_sections(text):
+    out, cur = {}, None
+    for line in (text or "").splitlines():
+        m = re.match(r"^(bugowner|maintainer) of .* :\s*$", line)
+        if m:
+            cur = m.group(1)
+            out.setdefault(cur, [])
+            continue
+        if not line.strip():
+            cur = None
+            continue
+        if cur is not None:
+            out[cur].append(line.strip())
+    return out
+
+
+def _maint_names(text):
+    names, groups = [], []
+    for lines in _maint_sections(text).values():
+        for line in lines:
+            for tok in re.split(r"[\s,]+", line):
+                if not tok or tok == "-":
+                    continue
+                if tok.startswith("group:"):
+                    groups.append(tok[6:])
+                elif re.match(r"^[A-Za-z0-9_.+-]+$", tok):
+                    names.append(tok)
+    for g in dict.fromkeys(groups):
+        if g in _KEEP_GROUP:
+            continue
+        if g not in _group_cache:
+            xml = _osc_out("meta", "group", g)
+            _group_cache[g] = re.findall(r'userid="([^"]+)"', xml or "") or [g]
+        names += _group_cache[g]
+    return names
+
+
+def _maint_direct_names(text):
+    """Named maintainers/bugowners only; groups are handled separately."""
+    names = []
+    for lines in _maint_sections(text).values():
+        for line in lines:
+            for tok in re.split(r"[\s,]+", line):
+                if not tok or tok == "-" or tok.startswith("group:"):
+                    continue
+                if re.match(r"^[A-Za-z0-9_.+-]+$", tok):
+                    names.append(tok)
+    return names
+
+
+def blocked_maintainers(pkg):
+    """(blocked names, error) from the package and devel-project roles."""
+    dp = _osc_out_retry("develproject", "openSUSE:Factory", pkg)
+    if dp is None:
+        return [], "could not resolve the devel project"
+    line = (dp.strip().splitlines() or [""])[0].strip()
+    if "/" not in line:
+        return [], None
+    prj, p = line.split("/", 1)
+    texts = [_osc_out_retry("maintainer", prj, p),
+             _osc_out_retry("maintainer", prj)]
+    if any(t is None for t in texts):
+        return [], "could not read the maintainers from OBS"
+    pkg_text, prj_text = texts
+    direct = {n.lower() for n in _maint_direct_names(pkg_text)}
+    if direct:
+        # Direct package maintainers take precedence over groups. A group
+        # member on the block list must not block a package whose named
+        # maintainers are not blocked.
+        return sorted(MAINTAINER_BLOCK & direct), None
+    names = set()
+    for t in texts:
+        names.update(n.lower() for n in _maint_names(t))
+    return sorted(MAINTAINER_BLOCK & names), None
+
+
 class Stop(Exception):
     """Ends the run with a recorded outcome."""
 
@@ -294,14 +400,18 @@ Write the full diff of your change to the phase directory
 (`osc diff` in the checkout, or `git diff` against the base).
 
 If this phase's target already ships an installable subpackage with
-the upstream functional tests and it runs, set outcome
-already_enabled: prove it with the published binary's file list and a
-runtime-test run of it; then no branch or diff. If the installed run
-needs an upstream source change, set needs_upstream and write
-{pd}/needs-upstream.md (template in the master prompt). If the suite
-is not a candidate (unit-only, cannot be relocated, most tests need
-root, network, containers or hardware), set impossible; if it needs a
-human decision, blocked. Always with evidence. Do not loop.
+the upstream functional tests, run it with runtime-test. If it runs,
+set outcome already_enabled: prove it with the published binary's file
+list and a runtime-test run of it; then no branch or diff. If it exists
+but fails because of the packaging (missing Requires, wrong path or
+runner, missing data, missing D-Bus/session, wrong layout), fix that
+subpackage in a branch and submit the fix: outcome ready, with the
+failing log and the diff; do not add a second tests subpackage. If the
+installed run needs an upstream source change, set needs_upstream and
+write {pd}/needs-upstream.md (template in the master prompt). If the
+suite is not a candidate (unit-only, cannot be relocated, most tests
+need root, network, containers or hardware), set impossible; if it
+needs a human decision, blocked. Always with evidence. Do not loop.
 
 {self.report_schema(phase)}
 
@@ -385,7 +495,13 @@ Check at least:
     past requests and pull request comments yourself and list concerns
     the worker missed. The request message answers the top ones in one
     or two short sentences.
-13. Anything that would make a maintainer decline the request.
+13. Existing entry point. List the %files of every subpackage
+    (rpm -qlp), not only test-like names. If the package already
+    installs a runner that runs this suite against the installed package
+    (for example cts-regression in pacemaker-cts), the change is a
+    redundant second wrapper: reject it and point at the existing
+    command.
+14. Anything that would make a maintainer decline the request.
 
 Verdicts: "approve" (only minor issues or nits left, they go into
 findings), "changes_requested" (blocker or major issues), or
@@ -2347,6 +2463,15 @@ def main():
     outcome, reason = "error", ""
     try:
         run.cross_mode_check()
+        if FUNCTIONAL:
+            hit, err = blocked_maintainers(a.package)
+            if err:
+                raise Stop("error_report", f"maintainer check failed after retries: {err}; not submitting")
+            if hit:
+                run.log(f"maintainer block: {', '.join(hit)}")
+                raise Stop("blocked",
+                           f"maintainer {', '.join(hit)} is on the no-submit list; "
+                           "no request or PR filed")
         for phase in phases:
             if phase == "sle":
                 f = run.ph("factory")

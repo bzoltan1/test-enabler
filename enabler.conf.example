@@ -198,3 +198,8 @@ EXTERNAL_REVIEW_ROUNDS=3
 OSADO_REVIEW_MODEL=opencode-go/deepseek-v4.1-flash
 # 1: no push, no PR, no clone; stop before the PR is marked ready.
 INTEGRATION_DRY_RUN=0
+
+# --- maintainer policy (functional mode) ----------------------------------
+# OBS logins whose packages must get no -tests submit request or PR. A
+# deployment policy, kept out of the code. Empty means nobody is blocked.
+MAINTAINER_BLOCK=
