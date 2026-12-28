@@ -454,19 +454,24 @@ def bot_suggests(body):
 
 
 def render_vr_table(res):
-    rows = ["| Target | Schedule | Job | Result | Cases | Module time |",
-            "|---|---|---|---|---|---|"]
+    """Target, schedule, job, result with case counts, module time."""
+    rows = ["| Target | Schedule | Job | Result | Module time |",
+            "|---|---|---|---|---|"]
     notes = []
     for e in res.get("entries", []):
         job = e.get("job")
         link = f"[{job}]({O3}/tests/{job})" if job else "not cloned"
         r = e.get("eval") or {}
         cases = e.get("cases") or {}
-        ctext = ", ".join(f"{cases[k]} {k}" for k in ("passed", "failed", "skipped")
-                          if cases.get(k)) or "-"
+        total = sum(cases.get(k, 0) for k in ("passed", "failed", "skipped"))
+        clause = f"{total} cases" if total else ""
+        for k in ("failed", "skipped"):
+            if cases.get(k):
+                clause += f", {cases[k]} {k}"
+        text = r.get("text", e.get("job_result") or "-")
+        result = f"{text} ({clause})" if clause else text
         rows.append(f"| {e.get('target')} | {e.get('schedule')} | {link} | "
-                    f"{r.get('text', e.get('job_result') or '-')} | {ctext} | "
-                    f"{fmt_seconds(e.get('module_seconds'))} |")
+                    f"{result} | {fmt_seconds(e.get('module_seconds'))} |")
         if r.get("others"):
             notes.append(f"{job}: also failed in " + ", ".join(f"`{m}`" for m in r["others"]))
     head = f"Runs at `{short(res.get('head'))}`, cloned with `_GROUP_ID=0`."

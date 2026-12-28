@@ -212,7 +212,9 @@ class VrTable(unittest.TestCase):
         ok["eval"] = ev
         t = I.render_vr_table({"head": "abcdef1234567", "entries": [ok]})
         self.assertIn("[5](https://openqa.opensuse.org/tests/5)", t)
-        self.assertIn("12 passed, 1 skipped", t)
+        self.assertIn("module passed; job failed (13 cases, 1 skipped)", t)
+        self.assertIn("| Target | Schedule | Job | Result | Module time |", t)
+        self.assertNotIn("| Cases |", t)
         self.assertIn("31 s", t)
         self.assertIn("`abcdef1234`", t)
 
