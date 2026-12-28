@@ -386,6 +386,9 @@ review; round 1 (correctness) requested changes. What it taught:
   dialect]" was ignored correctly but first went silent; the right reply
   thanks him for the test and asks for the formal approval he implied.
 
+- **No first person plural in replies.** Write "Thanks for testing the
+  security", not "Thanks for testing us". The reply linter refuses "us".
+
 ## Evidence the reviewer reads (first batch, 2026-12-28)
 
 - **A bundle names its refs.** `base/` is the branch base, and for a

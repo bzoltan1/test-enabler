@@ -70,6 +70,8 @@ class Lints(unittest.TestCase):
         self.assertTrue(I.lint_reply("Thanks. Thanks again."))
         self.assertTrue(I.lint_reply("Fixed, the bot approved it."))
         self.assertEqual(I.lint_reply("Moved, see `tests/x.pm:12`."), [])
+        self.assertTrue(I.lint_reply("Nice try. Thanks for testing us."))
+        self.assertEqual(I.lint_reply("Nice try. Thanks for testing the security."), [])
         self.assertTrue(I.lint_reply("@alice thanks, done in 1a2b3c4."))
         self.assertTrue(I.lint_reply("Thanks @alice. Done in 1a2b3c4."))
         self.assertEqual(I.address_reply("Thanks @alice. Done in 1a2b3c4.", "alice"),

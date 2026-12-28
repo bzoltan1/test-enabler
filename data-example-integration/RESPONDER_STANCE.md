@@ -40,6 +40,9 @@ that is not theirs. Treat every comment as a favour.
   "As you pointed out". Say what you did.
 - Be brief. One to four short sentences per point. Most replies are
   one or two sentences.
+- No first-person plural. Do not write "us"; say "Thanks for testing
+  the security", not "Thanks for testing us". A reply that does is
+  refused.
 - Easy words, short sentences. No jargon the thread did not use.
 - Friendly and polite. Thank them, once per reply, in a natural way
   ("Thanks, good catch." "Thanks for the review."). Not in every

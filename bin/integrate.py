@@ -239,6 +239,9 @@ def lint_reply(text):
     sentences = [s for s in re.split(r"(?<=[.?!])\s+", prose.strip()) if s.strip()]
     if len(sentences) > 8:
         probs.append(f"{len(sentences)} sentences; be brief")
+    if re.search(r"\bus\b", prose, re.I):
+        probs.append("uses 'us'; write it without the first-person plural, for example "
+                     "'Thanks for testing the security'")
     if len(re.findall(r"\bthank", low)) > 1:
         probs.append("thanks more than once")
     if STEER.search(prose):
@@ -1951,8 +1954,9 @@ and verified.
 For every item with decision change, reply_only or decline_with_reason
 write the reply text to {d}/reply-<key>.md, following the style rules
 of the stance exactly (no colon outside code and links, no dashes, no
-restating, brief, one thank-you). Never write the reviewer's handle or
-name: the orchestrator adds one mention to a PR comment, and an inline
+restating, brief, one thank-you). Do not write "us" or other first
+person plural; say what happened, for example "Thanks for testing the
+security". Never write the reviewer's handle or name: the orchestrator adds one mention to a PR comment, and an inline
 reply needs none. Inline comments get their own reply.
 For type "ci", fix the cause; no reply. For the osado AI reviewer,
 apply what it suggests unless it is wrong; no reply to the bot.
