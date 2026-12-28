@@ -680,7 +680,7 @@ class IRun(O.Run):
         r = self.row()
         return f"""Package: {self.pkg}   Step: {step}
 List row: {json.dumps(r) if r else "(not in the list)"}
-osado checkout: {self.repo} (branch {BRANCH_PREFIX}{self.pkg}; remote origin = upstream, fork = {GH_USER})
+osado checkout: {self.repo} (branch {self.ph(PH).get("branch") or BRANCH_PREFIX + self.pkg}; remote origin = upstream, fork = {GH_USER})
 Phase directory: {self.pd}  (report.json, pr_body.md, vr_plan.json, vr/, logs/, review-N.json)
 Master prompt: {PROMPT}   Lessons: {LESSONS}/
 Round-2 record of the package (read only, may be missing): /other-mode/{self.pkg}/
@@ -807,9 +807,9 @@ End with one line: REPORT WRITTEN."""
                 probs.append(f"'{k}' is missing")
         if probs:
             return probs
-        branch = f"{BRANCH_PREFIX}{self.pkg}"
+        branch = self.ph(PH).get("branch") or f"{BRANCH_PREFIX}{self.pkg}"
         if rep["branch"] != branch:
-            probs.append(f"branch must be {branch}")
+            probs.append(f"branch must be {branch} (the branch the PR is on)")
         rp = rep.get("runtime_probe") or {}
         if not os.path.exists(str(rp.get("log", ""))):
             probs.append("runtime_probe.log does not exist")
@@ -918,6 +918,10 @@ End with one line: REPORT WRITTEN."""
             self.git("remote", "add", "fork", FORK_URL)
         self.git("fetch", "-q", "origin", "master", quiet=False)
         p = self.ph(PH)
+        if p.get("pr") and not p.get("branch"):
+            pr = self.api(f"repos/{UPSTREAM}/pulls/{p['pr']['number']}", paginate=False) or {}
+            p["branch"] = ((pr.get("head") or {}).get("ref")
+                           or f"{BRANCH_PREFIX}{self.pkg}")
         if OSADO_BASE and "base_pr" not in p:
             pr = self.api(f"repos/{UPSTREAM}/pulls/{OSADO_BASE}", paginate=False)
             if not pr.get("merged"):
@@ -942,8 +946,18 @@ End with one line: REPORT WRITTEN."""
                           as_json=True) or []
             if prs:
                 p["pr"] = {"number": prs[0]["number"], "url": prs[0]["url"]}
-                self.log(f"resuming existing PR {prs[0]['url']}")
+                # The PR decides the branch: an adopted PR may live on any
+                # branch, not only oqa/<pkg>.
+                p["branch"] = prs[0].get("headRefName") or f"{BRANCH_PREFIX}{self.pkg}"
+                self.log(f"resuming existing PR {prs[0]['url']} on {p['branch']}")
                 self.save()
+        if p.get("branch"):
+            rep_f = f"{self.pd}/report.json"
+            if os.path.exists(rep_f):
+                rep = self.read_json(rep_f)
+                if rep.get("branch") and rep["branch"] != p["branch"]:
+                    rep["branch"] = p["branch"]
+                    json.dump(rep, open(rep_f, "w"), indent=1)
 
     def adopt(self, pr_number, jobs=None):
         """Turn an existing PR into an await-only run: rebuild the report, the
@@ -1080,8 +1094,8 @@ End with one line: REPORT WRITTEN."""
         resumed run can keep implement and publish skipped. Fetches the PR
         head when the branch is gone; otherwise just checks it out."""
         rep = self.report()
-        branch = rep["branch"]
         p = self.ph(PH)
+        branch = p.get("branch") or rep.get("branch")
         n = (p.get("pr") or {}).get("number")
 
         def present():

@@ -214,6 +214,28 @@ def watch(once):
             if len(approvers) >= I.HUMAN_APPROVALS:
                 print(f"{pkg}: PR {pr_num} has {len(approvers)} human approvals, not re-arming")
                 continue
+            # Do not loop on the same failure: a job that dies as error_report
+            # or at a limit three times on the same head needs a person.
+            st = json.load(open(f))
+            tracker = f"{RES}/{pkg}/.watch.json"
+            try:
+                tr = json.load(open(tracker))
+            except (OSError, ValueError):
+                tr = {}
+            key = f"{st.get('outcome')}:{(st.get('phases') or {}).get('osado', {}).get('head')}"
+            if st.get("outcome") and tr.get("key") == key and tr.get("count", 0) >= 3:
+                if not tr.get("reported"):
+                    tr["reported"] = True
+                    json.dump(tr, open(tracker, "w"), indent=1)
+                    with open(f"{RES}/ATTENTION.md", "a") as fh:
+                        fh.write(f"- {pkg}: PR {pr_num} stopped as {st.get('outcome')} three "
+                                 "times on the same head; the watcher will not re-arm it. "
+                                 "Fix the cause, then delete "
+                                 f"{tracker}\n")
+                print(f"{pkg}: {st.get('outcome')} three times on this head, needs a person")
+                continue
+            tr = {"key": key, "count": (tr.get("count", 0) + 1 if tr.get("key") == key else 1)}
+            json.dump(tr, open(tracker, "w"), indent=1)
             print(f"{pkg}: PR {pr_num} open with {len(approvers)} human approvals, arming")
             rearm(pkg)
         if once:
