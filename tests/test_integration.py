@@ -650,6 +650,36 @@ class Bundle(unittest.TestCase):
         self.assertNotEqual(refs["base"], refs["master"])
 
 
+class PublishBeforeVR(unittest.TestCase):
+    def test_message_only_amend_is_published_before_a_rerun(self):
+        # A fix that only amended the commit message changed HEAD but not
+        # the tree; skipping the publish made run_vr stop as
+        # "VR requested for an unpublished head".
+        t = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, t)
+        r = fake_irun(t)
+        r.save = lambda: None
+        p = r.ph(I.PH)
+        p.update(head="h1", pr={"url": "u", "number": 1}, agreed_round=6)
+        state = {"head": "h1", "tree": "t1", "vr": 0}
+        r.git = lambda *a, **k: state["head"] if "HEAD" == a[-1] else state["tree"]
+        def run_vr(tag):
+            state["vr"] += 1
+            if state["vr"] == 1:
+                return {"ok": False, "tag": tag}
+            return {"ok": True, "tag": tag}
+        r.run_vr = run_vr
+        r.worker = lambda *a, **k: (state.update(head="h2"), None)[1]   # amend, same tree
+        r.get_report = lambda *a, **k: {"outcome": "ready"}
+        r.publish = lambda *a, **k: (state.update(head=state["head"]), p.update(head=state["head"]))
+        r.refresh_body = lambda: None
+        r.review_loop_i = lambda confirm=False: None
+        res = r.vr_until_green("final", "test")
+        self.assertTrue(res["ok"])
+        self.assertEqual(state["vr"], 2)
+        self.assertEqual(p["head"], "h2")
+
+
 class Labels(unittest.TestCase):
     def test_missing_label_does_not_break_the_step(self):
         # A PR without the WIP label made the DELETE return 404 and the run

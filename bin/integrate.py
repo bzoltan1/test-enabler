@@ -1324,8 +1324,9 @@ Update report.json. End with one line: REPORT WRITTEN.""")
             rep = self.get_report(PH, f"fixvr-{tag}{attempt}", "Explain or fix the VR misses.")
             if rep["outcome"] != "ready":
                 raise Stop(rep["outcome"], rep.get("reason", ""))
+            if self.git("rev-parse", "HEAD") != self.ph(PH).get("head"):
+                self.publish()      # even a message-only amend moves the head
             if self.git("rev-parse", "HEAD^{tree}") != tree:
-                self.publish()
                 # A code change after agreement needs the reviewer once more.
                 if self.ph(PH).get("agreed_round"):
                     self.ph(PH)["agreed_round"] = None
@@ -1374,6 +1375,8 @@ Update report.json. End with one line: REPORT WRITTEN.""")
 
     def review_loop_i(self, confirm=False):
         p = self.ph(PH)
+        if p.get("head") and self.git("rev-parse", "HEAD") != p["head"]:
+            self.publish()          # a commit exists that the PR has not seen
         while True:
             # Never spend a review round on checks that are still running:
             # a pending or flapping CI run is not a property of the diff.
@@ -1476,6 +1479,8 @@ End with one line: REPORT WRITTEN.""")
         if not EXTERNAL_REVIEW:
             return
         p = self.ph(PH)
+        if p.get("head") and self.git("rev-parse", "HEAD") != p["head"]:
+            self.publish()          # a commit exists that the PR has not seen
         while True:
             if self.unstack():
                 p["ext_round"] = 0
