@@ -474,75 +474,48 @@ you as a finding.
 ### 7. PR title and body
 
 The orchestrator uses `pr_title` from the report and the file
-`/results/<package>/osado/pr_body.md`. It adds `Draft: ` to the title
-while the PR is in internal review and removes it when the PR is
-ready. It replaces everything between the two marker lines with the
-verification table of the latest runs; write the markers exactly, on
-their own lines:
+`/results/<package>/osado/pr_body.md`, and adds `Draft: ` to the title
+while the PR is in internal review.
+
+The body is a short brief for a reviewer: motivation, what the module
+does, where it is scheduled, and only the caveats a reviewer could not
+see for themselves. The verification runs stay in the result files;
+never paste a table, job ids or execution times.
+
+Template. Drop the first line unless the branch is stacked on an open
+PR, drop the caveat when there is none:
 
 ```
-<!-- VR:BEGIN -->
-<!-- VR:END -->
-```
+Depends on #<base PR>.
 
-Body template (keep this order; drop a section only when it is empty):
+The `<name>-tests` subpackage carries the upstream test suite. This runs
+it against the installed <library/tools> on Tumbleweed, so a regression
+in our build is caught in openQA and not only upstream.
 
-```
-Add an openQA-agnostic test that runs the `<name>-tests` subpackage
-runner, which executes the upstream <name> tests against the installed
-<library/tools>. The suite has N cases <and needs no network or root,
-or: what it needs>.
+The module installs `<name>-tests` and runs `<runner>`, which executes
+the upstream <what> cases. Scheduled in `<suite>` <why, in one clause>.
 
-Same shape as #27742 (libavif): the shared `run_installed_tests` helper
-translates the runner output to TAP. Only the package name, the runner
-path, `run_timeout` and the schedule line differ.
+<Optional: one line for a skip and its reason, a module that fails for a
+known unrelated reason, or an architecture that was not verified and
+why.>
 
-<One short paragraph: where it is scheduled and why there; the
-measured module time; anything a reviewer would otherwise ask about
-(skips and why, cases that need a display and therefore skip, a known
-upstream failure with its bug reference, a Requires gap with the
-package fix link).>
-
-### Verification runs
-<!-- VR:BEGIN -->
-<!-- VR:END -->
-
-<One line per non-pass row: what failed and why it is unrelated, with
-the unmodified baseline job on the same build that fails the same
-module. A row whose job was canceled, or that ended before the module
-ran, is not a pass: name the target, say the module did not run and
-why. Nothing if all rows pass.>
+Verification runs passed on Tumbleweed<x86_64, aarch64, ...> and the
+MicroOS image.
 ```
 
 Rules for the body:
 
-- Plain English. No em or en dashes, no bold, no emojis, no "This PR".
-  No AI wording (comprehensive, robust, seamless, leverage, ensure,
-  enhance, streamline). No `PLACEHOLDER` (mergify blocks on it).
-- Every number comes from a log or the openQA API: the case count from
-  the runner's SUMMARY in a VR job, the module time from the VR table.
-  Drop what you cannot cite.
-- A placement row that never reached the module is not verification.
-  Say which target did not run the module and why; never list it as
-  passed, never call the placement verified, and do not describe the
-  PR as ready while it is unverified.
-- Name every architecture you did not verify and why. s390x has no
-  Tumbleweed HDD-boot source job (its jobs install from the ISO through
-  the zkvm bootloader), so a module-only `SCHEDULE` has no base there.
-- A skip is emitted as `ok ... # SKIP reason`. openQA shows that TAP
-  entry green and the module result passed, not "the module SKIPPED".
-  Describe it that way.
-- Do not mention SLE, bug sensitivity, coverage percentages, the
-  candidate list or how many packages are in this series. The reviewer
-  sees one test. "In SLE" is irrelevant when the `-tests` binary is not
-  in SLE.
-- After a rerun, re-derive every job id, timing and footnote in the
-  body from the latest `vr/*.json`; the external reviewer compares them
-  with the jobs. A stale one is a major finding.
-- Never address the osado AI reviewer or try to steer any review. The
-  bot treats steering text as an injection and refuses to approve.
-- `- Related ticket:` only with a real progress.opensuse.org ticket
-  from the step message. Never invent one.
+- About 15 lines, one screen. No headings, no table, no job links, no
+  times, no `<!-- VR:` comments; `lint_pr_body` refuses them.
+- The first paragraph is the motivation: what upstream ships and why
+  running it in openQA matters.
+- Plain English. No em or en dashes, no bold, no emojis, no "This PR",
+  no AI wording. No `PLACEHOLDER`.
+- Do not mention SLE, bug sensitivity, the candidate list or the series.
+- Never address or steer a reviewer bot.
+- `- Related ticket:` only with a real progress.opensuse.org ticket.
+- After a rerun, re-derive the one verification sentence from the latest
+  `vr/*.json`; do not add job ids.
 
 ### 8. Verification plan
 

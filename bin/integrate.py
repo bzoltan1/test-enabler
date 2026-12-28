@@ -251,21 +251,33 @@ def lint_commit(msg, model_hint=""):
 
 
 def lint_pr_body(body):
+    """The body is a short review brief, not a report.
+
+    Reviewers read the runs in the result files; a pasted table of jobs
+    and execution times makes the PR long and goes stale on every rerun.
+    """
     probs = []
     if "PLACEHOLDER" in body:
         probs.append("contains PLACEHOLDER (mergify blocks it)")
-    if body.count("<!-- VR:BEGIN -->") != 1 or body.count("<!-- VR:END -->") != 1:
-        probs.append("needs exactly one '<!-- VR:BEGIN -->' and one '<!-- VR:END -->' line")
+    if "<!-- VR:" in body:
+        probs.append("remove the old '<!-- VR:...' markers; the body carries no table")
     if "\u2014" in body or "\u2013" in body:
         probs.append("contains an em or en dash")
+    if any(line.lstrip().startswith("|") for line in body.splitlines()):
+        probs.append("contains a table; the verification runs are not repeated in the body")
+    if re.search(r"/tests/\d+|openqa\.opensuse\.org", body):
+        probs.append("links a verification job; leave the jobs out of the body")
+    if re.search(r"\b\d+ ?(s|m|min|seconds|minutes)\b", body):
+        probs.append("quotes execution times; leave them out of the body")
     low = strip_code(body).lower()
     for w in ("comprehensive", "robust", "seamless", "leverage", "streamline", "this pr "):
         if w in low:
             probs.append(f"uses '{w.strip()}'")
     if STEER.search(strip_code(body)):
         probs.append("addresses or steers a reviewer bot")
-    if len(body) > 6000:
-        probs.append(f"body is {len(body)} characters; keep it short")
+    if len(body.splitlines()) > 20 or len(body) > 2500:
+        probs.append(f"body is {len(body.splitlines())} lines and {len(body)} characters; "
+                     "keep it to about 15 lines")
     return probs
 
 
@@ -1116,19 +1128,8 @@ End with one line: REPORT WRITTEN."""
         self.log(f"published {short(head)} to {p['pr'].get('url')}")
 
     def render_body(self):
-        rep = self.report()
-        body = open(rep["pr_body_file"]).read()
-        table_f = f"{self.pd}/vr_table.md"
-        p = self.ph(PH)
-        head = self.git("rev-parse", "HEAD")
-        if os.path.exists(table_f) and p.get("vr_head") == head:
-            table = open(table_f).read()
-        elif os.path.exists(table_f):
-            table = ("Verification runs for the current head are pending. Last runs, at "
-                     f"`{short(p.get('vr_head'))}`:\n\n" + open(table_f).read())
-        else:
-            table = "Verification runs are pending."
-        return splice_vr(body, table)
+        """The body as written: short, no table, no job links."""
+        return open(self.report()["pr_body_file"]).read()
 
     # ------------------------------------------------------------ verification runs
     def clone(self, e, pr_url):

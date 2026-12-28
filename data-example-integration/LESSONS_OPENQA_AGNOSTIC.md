@@ -351,6 +351,13 @@ review; round 1 (correctness) requested changes. What it taught:
   shows that TAP entry green and the module passes. Do not say the
   module result is SKIPPED.
 
+- **The PR body is a short brief.** Motivation, what runs, where it is
+  scheduled, the one caveat a reviewer cannot see. No table, no job
+  links, no execution times: reviewers read the runs in the result
+  files, and a pasted table goes stale on every rerun. Evidence: the
+  first batch's bodies ran 43 to 70 lines and the external reviewer
+  spent rounds on stale job ids and timings in the pasted table.
+
 ## Evidence the reviewer reads (first batch, 2026-12-28)
 
 - **A bundle names its refs.** `base/` is the branch base, and for a

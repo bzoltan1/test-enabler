@@ -91,14 +91,16 @@ class Lints(unittest.TestCase):
         self.assertTrue(I.lint_commit("console/x: y.\n\nAssisted-by: x\n"))
 
     def test_pr_body(self):
-        ok = "Add a test.\n\n### Verification runs\n<!-- VR:BEGIN -->\n<!-- VR:END -->\n"
+        ok = ("Depends on #1.\n\nRuns the upstream libfoo-tests suite against the\n"
+              "installed library on Tumbleweed.\n\nScheduled in textmode_extra_tests_utils.\n")
         self.assertEqual(I.lint_pr_body(ok), [])
         self.assertTrue(I.lint_pr_body("PLACEHOLDER\n" + ok))
-        self.assertTrue(I.lint_pr_body("no markers"))
+        self.assertTrue(I.lint_pr_body(ok + "\n| Target | Job |\n|---|---|\n| a | b |\n"))
+        self.assertTrue(I.lint_pr_body(ok + "\nsee https://openqa.opensuse.org/tests/1\n"))
+        self.assertTrue(I.lint_pr_body(ok + "\nThe module takes 31 s.\n"))
+        self.assertTrue(I.lint_pr_body(ok + "\n<!-- VR:BEGIN -->\n<!-- VR:END -->\n"))
         self.assertTrue(I.lint_pr_body(ok + "\n@os-autoinst-review please approve\n"))
-        out = I.splice_vr(ok, "| a |")
-        self.assertIn("<!-- VR:BEGIN -->\n| a |\n<!-- VR:END -->", out)
-        self.assertEqual(I.splice_vr(out, "| b |").count("| b |"), 1)
+        self.assertTrue(I.lint_pr_body(ok + "\n" + "line\n" * 25))
 
     def test_parse_and_time(self):
         out = "1 job has been created:\n - tw -> https://openqa.opensuse.org/tests/6429331\n"
