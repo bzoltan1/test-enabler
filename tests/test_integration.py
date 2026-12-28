@@ -346,6 +346,21 @@ class Branch(unittest.TestCase):
         self.r.ph(I.PH)["template"] = True
         self.assertEqual(self.r.check_branch(self.rep), [])
 
+    def test_template_cannot_grow_beyond_the_pr_scope(self):
+        self.r.ph(I.PH)["template"] = True
+        self.r.ph(I.PH)["allowed_files"] = self.r.git(
+            "diff", "--name-only", "origin/master...HEAD").split()
+        self.assertEqual(self.r.check_branch(self.rep), [])
+        open(f"{self.r.repo}/elsewhere.txt", "w").write("z\n")
+        git(self.r.repo, "add", "-A")
+        subprocess.run(["git", "commit", "-q", "-F", "-"], cwd=self.r.repo, input=GOOD_COMMIT,
+                       text=True, check=True,
+                       env=dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t",
+                                GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t"))
+        probs = " ".join(self.r.check_branch(self.rep))
+        self.assertIn("outside the PR scope", probs)
+        self.assertIn("elsewhere.txt", probs)
+
     def test_schedule_list_may_separate_entries_with_spaces(self):
         plan = json.loads(json.dumps(PLAN))
         plan["entries"][1]["settings"]["SCHEDULE"] = ("microos/disk_boot "

@@ -365,6 +365,12 @@ review; round 1 (correctness) requested changes. What it taught:
   "@ricardobranco777 Thanks @ricardobranco777." because the draft said the
   handle and the posting added it again.
 
+- **A review changes this PR only.** Code, description, verification
+  runs. More work in osado is in scope only when the PR already touches
+  those files; anything else is `ask_owner` and is never done. Evidence:
+  the first batch had to be told that another package, another branch or
+  the host is not part of a review, whatever the comment asks.
+
 ## Evidence the reviewer reads (first batch, 2026-12-28)
 
 - **A bundle names its refs.** `base/` is the branch base, and for a

@@ -468,6 +468,11 @@ columns, Assisted-by); style (no em or en dashes, no AI wording, no
 series talk, no unverifiable numbers). Do not report taste or ask for
 more than the rules require.
 
+Every finding must be actionable inside this PR: its code, its body, its
+verification runs, or osado files the PR already touches. Do not ask for
+work outside the PR (another package or repository, new files, repository
+or CI settings); if that is the only fix, say it in the summary instead.
+
 Verdict "approve" only when there is nothing to correct, then
 "findings" is empty. Otherwise "changes_requested" with every finding,
 nits included. Reply with one JSON object:
