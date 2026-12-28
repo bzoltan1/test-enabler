@@ -447,11 +447,12 @@ reviewer (os-autoinst-review) would find. Be very strict. Nits count.
 PR: {url}  (still a draft; head {head})
 Read INDEX.md first. The bundle holds:
 - files/: every changed file at the head.
-- base/: the template and shared code at the branch's base (for a
-  stacked branch that is the open base PR, not master). master/: the
-  same paths at origin/master. Compare them before concluding that the
-  base is stale: while the base PR is open, "Depends on #N." in the body
-  is correct even though master/ lacks those files.
+- refs.json: the exact commits of head, base and master and the PR the
+  branch is stacked on. base/: the template and shared code at that base
+  (for a stacked branch the open base PR, not master). master/: the same
+  paths at origin/master. Read refs.json first and compare, before
+  concluding anything about the base: while the stacked PR is open,
+  "Depends on #N." is correct even though master/ lacks those files.
 - phase/: report.json, vr/*.json (every verification job with its
   results), vr_table.md, review-*.json (the internal rounds), logs/.
 - agent/: the master prompt and the lessons; they are the rules.

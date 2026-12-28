@@ -801,6 +801,9 @@ End with one line: REPORT WRITTEN."""
         probs += [f"pr_body: {p}" for p in lint_pr_body(body)]
         if self.stacked() and not body.startswith(f"Depends on #{self.stacked()}."):
             probs.append(f"pr_body must start with the line 'Depends on #{self.stacked()}.'")
+        if not self.stacked() and re.match(r"^Depends on #\d+\.", body):
+            probs.append("pr_body still starts with 'Depends on #...' but the branch is not "
+                         "stacked; the base was merged or never used, remove the line")
         plan = self.read_json(rep["vr_plan_file"])
         probs += [f"vr_plan: {p}" for p in validate_vr_plan(
             plan, rep["module"].removeprefix("tests/").removesuffix(".pm"))]
@@ -1431,6 +1434,14 @@ End with one line: REPORT WRITTEN.""")
         open(f"{d}/commit.txt", "w").write(self.git("log", "-1", "--format=%B") + "\n")
         open(f"{d}/pr_title.txt", "w").write(rep["pr_title"] + "\n")
         open(f"{d}/pr_body.md", "w").write(self.render_body())
+        # Name the refs, with their commits: a bundle once called a stacked
+        # base "master" and the reviewer concluded the PR was stale.
+        json.dump({"head": self.git("rev-parse", "HEAD"),
+                   "base_ref": self.base(),
+                   "base": self.git("rev-parse", self.base()),
+                   "master": self.git("rev-parse", "origin/master"),
+                   "stacked_on": self.stacked()},
+                  open(f"{d}/refs.json", "w"), indent=1)
 
     def external_review_loop(self):
         """Opus on the host reviews the agreed PR; findings go back to the worker."""

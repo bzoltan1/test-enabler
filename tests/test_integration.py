@@ -597,6 +597,50 @@ class Respond(unittest.TestCase):
         self.assertIn("colon", seen[0])
 
 
+class Bundle(unittest.TestCase):
+    """The bundle names its refs: a stacked base is never called master."""
+
+    def test_base_and_master_are_separate(self):
+        t = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, t)
+        up = f"{t}/up"
+        os.makedirs(up)
+        git(up, "init", "-q", "-b", "master")
+        os.makedirs(f"{up}/data/openqa_agnostic/lib")
+        open(f"{up}/data/openqa_agnostic/lib/helper.sh", "w").write("MASTER\n")
+        open(f"{up}/schedule.yaml", "w").write("schedule: []\n")
+        git(up, "add", "-A"); git(up, "commit", "-q", "-m", "master")
+        git(up, "checkout", "-q", "-b", "base1")
+        open(f"{up}/data/openqa_agnostic/lib/helper.sh", "w").write("BASE\n")
+        git(up, "commit", "-q", "-am", "base")
+        r = fake_irun(t)
+        r.save = lambda: None
+        git(t, "clone", "-q", up, r.repo)
+        base_sha = subprocess.run(["git", "rev-parse", "base1"], cwd=up, capture_output=True,
+                                  text=True).stdout.strip()
+        git(r.repo, "update-ref", "refs/remotes/origin/base-1", base_sha)
+        git(r.repo, "checkout", "-q", "-b", "oqa/x", "origin/master")
+        os.makedirs(f"{r.repo}/tests/console/oqa_agnostic")
+        open(f"{r.repo}/tests/console/oqa_agnostic/x.pm", "w").write("# x\n")
+        git(r.repo, "add", "-A"); git(r.repo, "commit", "-q", "-m", "console/x: add\n\nAssisted-by: m")
+        r.ph(I.PH).update(base_ref="origin/base-1", base_pr=1, head="x")
+        body = f"{r.pd}/pr_body.rendered.md"
+        json.dump({"pr_title": "console/x: add",
+                   "pr_body_file": f"{r.pd}/pr_body.md",
+                   "vr_plan_file": f"{r.pd}/vr_plan.json", "module": "tests/console/oqa_agnostic/x.pm",
+                   "artifact": "a", "report": "r"}, open(f"{r.pd}/report.json", "w"))
+        open(f"{r.pd}/pr_body.md", "w").write("Depends on #1.\n\n<!-- VR:BEGIN -->\n<!-- VR:END -->\n")
+        I.REAL["git"] = shutil.which("git")
+        r.ext_bundle(1)
+        d = f"{r.pd}/extreview-1"
+        self.assertEqual(open(f"{d}/base/data/openqa_agnostic/lib/helper.sh").read(), "BASE\n")
+        self.assertEqual(open(f"{d}/master/data/openqa_agnostic/lib/helper.sh").read(), "MASTER\n")
+        refs = json.load(open(f"{d}/refs.json"))
+        self.assertEqual(refs["base_ref"], "origin/base-1")
+        self.assertEqual(refs["stacked_on"], 1)
+        self.assertNotEqual(refs["base"], refs["master"])
+
+
 class Labels(unittest.TestCase):
     def test_missing_label_does_not_break_the_step(self):
         # A PR without the WIP label made the DELETE return 404 and the run
