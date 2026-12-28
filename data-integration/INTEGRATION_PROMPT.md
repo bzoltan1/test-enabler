@@ -477,10 +477,12 @@ The orchestrator uses `pr_title` from the report and the file
 `/results/<package>/osado/pr_body.md`, and adds `Draft: ` to the title
 while the PR is in internal review.
 
-The body is a short brief for a reviewer: motivation, what the module
-does, where it is scheduled, and only the caveats a reviewer could not
-see for themselves. The verification runs stay in the result files;
-never paste a table, job ids or execution times.
+The body is a short brief plus the mandatory verification table. The
+prose carries the motivation, what the module does, where it is
+scheduled and only the caveats a reviewer could not see for themselves.
+The table is rendered by the orchestrator from the latest runs between
+the two markers; write the markers exactly, on their own lines, and do
+not write rows yourself.
 
 Template. Drop the first line unless the branch is stacked on an open
 PR, drop the caveat when there is none:
@@ -499,14 +501,17 @@ the upstream <what> cases. Scheduled in `<suite>` <why, in one clause>.
 known unrelated reason, or an architecture that was not verified and
 why.>
 
-Verification runs passed on Tumbleweed<x86_64, aarch64, ...> and the
-MicroOS image.
+### Verification runs
+<!-- VR:BEGIN -->
+<!-- VR:END -->
 ```
 
 Rules for the body:
 
-- About 15 lines, one screen. No headings, no table, no job links, no
-  times, no `<!-- VR:` comments; `lint_pr_body` refuses them.
+- Prose about 12 lines, one screen. The table adds the rows and is
+  mandatory: `lint_pr_body` refuses a body without the markers.
+- Do not repeat the table in prose. No job links, no execution times,
+  no rows of your own; `lint_pr_body` refuses them outside the markers.
 - The first paragraph is the motivation: what upstream ships and why
   running it in openQA matters.
 - Plain English. No em or en dashes, no bold, no emojis, no "This PR",
@@ -514,8 +519,8 @@ Rules for the body:
 - Do not mention SLE, bug sensitivity, the candidate list or the series.
 - Never address or steer a reviewer bot.
 - `- Related ticket:` only with a real progress.opensuse.org ticket.
-- After a rerun, re-derive the one verification sentence from the latest
-  `vr/*.json`; do not add job ids.
+- After a rerun the orchestrator refreshes the table; nothing in the
+  prose needs to change.
 
 ### 8. Verification plan
 

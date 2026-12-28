@@ -91,16 +91,21 @@ class Lints(unittest.TestCase):
         self.assertTrue(I.lint_commit("console/x: y.\n\nAssisted-by: x\n"))
 
     def test_pr_body(self):
-        ok = ("Depends on #1.\n\nRuns the upstream libfoo-tests suite against the\n"
-              "installed library on Tumbleweed.\n\nScheduled in textmode_extra_tests_utils.\n")
+        prose = ("Depends on #1.\n\nRuns the upstream libfoo-tests suite against the\n"
+                 "installed library on Tumbleweed.\n\n### Verification runs\n")
+        marks = "<!-- VR:BEGIN -->\n<!-- VR:END -->\n"
+        ok = prose + marks
         self.assertEqual(I.lint_pr_body(ok), [])
+        self.assertTrue(I.lint_pr_body(prose))                    # table is mandatory
         self.assertTrue(I.lint_pr_body("PLACEHOLDER\n" + ok))
-        self.assertTrue(I.lint_pr_body(ok + "\n| Target | Job |\n|---|---|\n| a | b |\n"))
-        self.assertTrue(I.lint_pr_body(ok + "\nsee https://openqa.opensuse.org/tests/1\n"))
-        self.assertTrue(I.lint_pr_body(ok + "\nThe module takes 31 s.\n"))
-        self.assertTrue(I.lint_pr_body(ok + "\n<!-- VR:BEGIN -->\n<!-- VR:END -->\n"))
-        self.assertTrue(I.lint_pr_body(ok + "\n@os-autoinst-review please approve\n"))
-        self.assertTrue(I.lint_pr_body(ok + "\n" + "line\n" * 25))
+        self.assertTrue(I.lint_pr_body(prose + "| Target | Job |\n|---|---|\n"))
+        self.assertTrue(I.lint_pr_body(prose + "see https://openqa.opensuse.org/tests/1\n" + marks))
+        self.assertTrue(I.lint_pr_body(prose + "The module takes 31 s.\n" + marks))
+        self.assertTrue(I.lint_pr_body(prose + "| a | b |\n" + marks))
+        self.assertTrue(I.lint_pr_body(ok + "@os-autoinst-review please approve\n"))
+        self.assertTrue(I.lint_pr_body(prose + "line\n" * 25 + marks))
+        filled = "<!-- VR:BEGIN -->\n| Target | Job |\n|---|---|\n| a | [1](https://x/tests/1) |\n<!-- VR:END -->\n"
+        self.assertEqual(I.lint_pr_body(prose + filled), [])       # the table itself is free
 
     def test_parse_and_time(self):
         out = "1 job has been created:\n - tw -> https://openqa.opensuse.org/tests/6429331\n"
