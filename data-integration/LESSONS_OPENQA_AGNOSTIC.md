@@ -387,7 +387,12 @@ review; round 1 (correctness) requested changes. What it taught:
   thanks him for the test and asks for the formal approval he implied.
 
 - **No first person plural in replies.** Write "Thanks for testing the
-  security", not "Thanks for testing us". The reply linter refuses "us".
+  security". The reply linter refuses the first person plural.
+
+- **Ask the answered person for a review.** After a reply the
+  orchestrator requests review from that person, with or without a push,
+  and re-requests the earlier approvers after a push. The request is what
+  lets them approve; the reply text does not ask for it.
 
 ## Evidence the reviewer reads (first batch, 2026-12-28)
 
