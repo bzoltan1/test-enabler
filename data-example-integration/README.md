@@ -13,7 +13,7 @@ the copy, and refresh the list.
 | `RESPONDER_STANCE.md` | the respond steps (read from `/data`) | how to talk with the human reviewers; its style rules are also linted in code |
 | `LESSONS*.md` | every worker and reviewer of this mode | lessons, starting with the review rounds of #27742 |
 | `HOLD.txt` | `host/next-packages.sh` (optional) | packages never picked, one per line |
-| `WATCH.txt` | `host/integration.sh watch` (optional) | packages whose PR stays attended until it has the required human approvals |
+| `WATCH.txt` | `host/integration.sh watch` (optional) | packages whose PR stays attended until it has the required human approvals; `template` allows shared code and two commits |
 | `progress.md` | `host/sync-progress.sh --mode integration` | one row per package, merged from `results-integration/` |
 
 `LESSONS_AUTO.md` is written by `host/learn.sh --mode integration` after

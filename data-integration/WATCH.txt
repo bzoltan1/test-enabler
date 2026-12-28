@@ -1,3 +1,5 @@
 # PRs that must stay attended until they have the required human
 # approvals. One package per line; the PR number is read from its state.
-libavif
+# Add "template" for the base PR: it may change shared code and keep two
+# commits.
+libavif template

@@ -370,7 +370,7 @@ def validate_vr_plan(plan, module, binary_arches=None):
                 probs.append(f"{eid}: setting {k} is set by the orchestrator")
             if not re.match(r"^[A-Z0-9_]+\+?$", k) or "\n" in str(v):
                 probs.append(f"{eid}: bad setting {k!r}")
-        if "SCHEDULE" in st and module not in str(st["SCHEDULE"]).split(","):
+        if "SCHEDULE" in st and module not in str(st["SCHEDULE"]):
             probs.append(f"{eid}: SCHEDULE does not contain {module}")
         if e.get("kind") == "negative":
             if not str(e.get("branch", "")).startswith(NEG_PREFIX):
@@ -515,6 +515,8 @@ class IRun(O.Run):
         self.repo = f"{self.wdir}/osado"
         self.pd = self.phase_dir(PH)
         p = self.ph(PH)
+        if E.get("TEMPLATE") == "1":
+            p["template"] = True        # the base PR: shared code, two commits
         for k, v in (("review_round", 0), ("respond_round", 0), ("vr_runs", 0),
                      ("vr_loop_runs", 0), ("handled", []), ("posted", []),
                      ("attention_keys", []), ("reviewers", []), ("pr", {})):
@@ -876,7 +878,7 @@ End with one line: REPORT WRITTEN."""
             merges = self.git("rev-list", "--merges", f"{base}..HEAD").split()
             if merges:
                 probs.append("branch contains merge commits")
-            if len(commits) != 1:
+            if len(commits) != 1 and not self.ph(PH).get("template"):
                 probs.append(f"{len(commits)} commits on the branch; a package PR is one commit")
             for c in commits:
                 msg = self.git("log", "-1", "--format=%B", c)
@@ -885,13 +887,13 @@ End with one line: REPORT WRITTEN."""
                     probs.append("pr_title must equal the commit title")
             files = self.git("diff", "--name-only", f"{base}...HEAD").split()
             shared = [f for f in files if f.startswith(SHARED_PATHS)]
-            if shared:
+            if shared and not self.ph(PH).get("template"):
                 probs.append("a package PR changes no shared code: " + ", ".join(shared))
             mod = rep["module"]
             art_dir = os.path.dirname(rep["artifact"]) + "/"
             sched = [f for f in files if f.startswith("schedule/")]
             other = [f for f in files if f != mod and not f.startswith(art_dir) and f not in sched]
-            if other:
+            if other and not self.ph(PH).get("template"):
                 probs.append("unexpected files in the diff: " + ", ".join(other))
             if mod not in files or not any(f.startswith(art_dir) for f in files):
                 probs.append("the diff must add the module and the artifact")
@@ -918,6 +920,9 @@ End with one line: REPORT WRITTEN."""
             self.git("remote", "add", "fork", FORK_URL)
         self.git("fetch", "-q", "origin", "master", quiet=False)
         p = self.ph(PH)
+        if p.get("pr") and OSADO_BASE and str(p["pr"]["number"]) == str(OSADO_BASE):
+            p["template"] = True
+            self.save()
         if p.get("pr") and not p.get("branch"):
             pr = self.api(f"repos/{UPSTREAM}/pulls/{p['pr']['number']}", paginate=False) or {}
             p["branch"] = ((pr.get("head") or {}).get("ref")
@@ -949,6 +954,8 @@ End with one line: REPORT WRITTEN."""
                 # The PR decides the branch: an adopted PR may live on any
                 # branch, not only oqa/<pkg>.
                 p["branch"] = prs[0].get("headRefName") or f"{BRANCH_PREFIX}{self.pkg}"
+                if OSADO_BASE and str(prs[0]["number"]) == str(OSADO_BASE):
+                    p["template"] = True
                 self.log(f"resuming existing PR {prs[0]['url']} on {p['branch']}")
                 self.save()
         if p.get("branch"):

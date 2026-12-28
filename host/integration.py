@@ -155,7 +155,7 @@ def container_running(pkg):
     return out == "true"
 
 
-def rearm(pkg):
+def rearm(pkg, template=False):
     """Clear a finished state so the container resumes in the await step."""
     f = f"{RES}/{pkg}/state.json"
     s = json.load(open(f))
@@ -165,9 +165,10 @@ def rearm(pkg):
     ph["status"] = "pending"
     json.dump(s, open(f, "w"), indent=2)
     subprocess.run(["podman", "rm", "-f", f"ti-{pkg}"], capture_output=True)
+    env = dict(os.environ, TEMPLATE="1" if template else "0")
     subprocess.Popen(["bash", os.path.join(HERE, "host", "run.sh"), "--mode", "integration", pkg],
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                     start_new_session=True)
+                     start_new_session=True, env=env)
 
 
 def watch(once):
@@ -183,14 +184,16 @@ def watch(once):
         lines = [l.split("#")[0].strip() for l in open(WATCH)]
     except OSError:
         sys.exit(f"no {WATCH}; one package per line")
-    pkgs = [l for l in lines if l]
+    pkgs = [l.split() for l in lines if l]
+    pkgs = [{"pkg": x[0], "template": "template" in x[1:]} for x in pkgs]
     if not pkgs:
         sys.exit(f"{WATCH} is empty")
     os.makedirs(RES, exist_ok=True)
     lock = open(f"{RES}/.watch.lock", "a")
     fcntl.flock(lock, fcntl.LOCK_EX)                 # one watcher only
     while True:
-        for pkg in pkgs:
+        for ent in pkgs:
+            pkg, template = ent["pkg"], ent["template"]
             f = f"{RES}/{pkg}/state.json"
             if not os.path.exists(f):
                 print(f"{pkg}: no state yet, skipped")
@@ -237,7 +240,7 @@ def watch(once):
             tr = {"key": key, "count": (tr.get("count", 0) + 1 if tr.get("key") == key else 1)}
             json.dump(tr, open(tracker, "w"), indent=1)
             print(f"{pkg}: PR {pr_num} open with {len(approvers)} human approvals, arming")
-            rearm(pkg)
+            rearm(pkg, template)
         if once:
             return
         time.sleep(WATCH_POLL)

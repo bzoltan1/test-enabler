@@ -327,6 +327,23 @@ class Branch(unittest.TestCase):
     def test_clean_branch(self):
         self.assertEqual(self.r.check_branch(self.rep), [])
 
+    def test_template_pr_may_change_shared_code_and_have_two_commits(self):
+        os.makedirs(f"{self.r.repo}/lib")
+        open(f"{self.r.repo}/lib/agnosticTestRunner.pm", "w").write("y\n")
+        git(self.r.repo, "add", "-A")
+        subprocess.run(["git", "commit", "-q", "-F", "-"], cwd=self.r.repo, input=GOOD_COMMIT,
+                       text=True, check=True,
+                       env=dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t",
+                                GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t"))
+        self.r.ph(I.PH)["template"] = True
+        self.assertEqual(self.r.check_branch(self.rep), [])
+
+    def test_schedule_list_may_separate_entries_with_spaces(self):
+        plan = json.loads(json.dumps(PLAN))
+        plan["entries"][1]["settings"]["SCHEDULE"] = ("microos/disk_boot "
+                                                      "console/oqa_agnostic/libfoo")
+        self.assertEqual(I.validate_vr_plan(plan, "console/oqa_agnostic/libfoo"), [])
+
     def test_shared_change_and_dirty_tree(self):
         os.makedirs(f"{self.r.repo}/lib")
         open(f"{self.r.repo}/lib/agnosticTestRunner.pm", "w").write("y\n")
