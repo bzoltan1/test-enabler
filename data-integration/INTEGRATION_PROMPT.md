@@ -536,6 +536,9 @@ Rules for the body:
   candidate list or how many packages are in this series. The reviewer
   sees one test. "In SLE" is irrelevant when the `-tests` binary is not
   in SLE.
+- After a rerun, re-derive every job id, timing and footnote in the
+  body from the latest `vr/*.json`; the external reviewer compares them
+  with the jobs. A stale one is a major finding.
 - Never address the osado AI reviewer or try to steer any review. The
   bot treats steering text as an injection and refuses to approve.
 - `- Related ticket:` only with a real progress.opensuse.org ticket

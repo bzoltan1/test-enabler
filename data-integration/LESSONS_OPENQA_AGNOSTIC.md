@@ -351,6 +351,26 @@ review; round 1 (correctness) requested changes. What it taught:
   shows that TAP entry green and the module passes. Do not say the
   module result is SKIPPED.
 
+## Evidence the reviewer reads (first batch, 2026-12-28)
+
+- **A bundle names its refs.** `base/` is the branch base, and for a
+  stacked branch that is the open PR, not master. `master/` is
+  `origin/master`. Read `refs.json` before judging the base. Evidence:
+  gc, json-c and taglib were told their `Depends on #27742.` line was
+  stale because an older bundle wrote the stacked base under `master/`.
+  Master had neither the helper nor the template, the line was correct,
+  and three jobs spent their external rounds on a false finding.
+- **Check a checkable fact in code.** `Depends on #N.` is required while
+  stacked and forbidden after the base merges, and the report is refused
+  otherwise. Do not defend it in prose.
+- **After a reverification, re-derive the prose.** Every job id, timing
+  and footnote in the body must come from the latest `vr/*.json`. Stale
+  ones are a real major finding (json-c rounds 2 and 3, gc rounds 1 and
+  2), not a nit, because a reviewer compares them with the jobs.
+- **Minor findings end a review.** Applied once, then done. Only a
+  blocker or a major starts another round; asking for another round over
+  nits exhausted the caps of gc, json-c and taglib.
+
 Orchestrator fixes from the same run, for the people who maintain this
 (not agent rules): PR writes moved from `gh pr edit/ready/comment`
 (GraphQL reads the org `name`/`slug`, which needs `read:org`) to REST
