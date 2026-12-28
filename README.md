@@ -336,38 +336,53 @@ One package, one long-lived container `ti-<pkg>`:
    draft PR titled `Draft: ...` with the `WIP` label.
 4. **verification runs**: it clones every plan entry on o3 with
    `openqa-clone-custom-git-refspec ... _GROUP_ID=0`, follows
-   auto-restarts, retries an infrastructure failure once, reads the
-   module result, time and case titles, and writes the VR table into the
-   PR body between `<!-- VR:BEGIN -->` and `<!-- VR:END -->`.
+   auto-restarts, retries an infrastructure failure once, and reads the
+   module result, time and case titles. The PR body is a short brief
+   plus the mandatory verification table between `<!-- VR:BEGIN -->` and
+   `<!-- VR:END -->`, with one Result column that carries the case
+   counts. The orchestrator renders it from the latest runs. Tables and
+   job links are allowed only there; `lint_pr_body` refuses
+   them in the prose and keeps the brief to about 15 lines.
 5. **internal review**: `REVIEW_ROUNDS_MIN` (5) to `REVIEW_ROUNDS_MAX`
    (10) rounds, each with a focus (correctness, osado rules, evidence,
    presentation, the strictest human reviewers). Agreement is an
-   approval without any finding at round 5 or later; nits are fixed and
-   checked again. No agreement by round 10 ends as
-   `limit_review_rounds`, the PR stays a draft.
+   approval with nothing above a minor finding at round 5 or later:
+   those minors and nits are applied once, in a polish step, and the
+   review ends. An approval with a blocker or a major is a request for
+   changes. Failed CI jobs are rerun once per head and a round waits for
+   checks to settle, so a runner incident is not reviewed as a defect.
+   No agreement by the limit ends as `limit_review_rounds` and the PR
+   stays a draft.
 6. **final VR** at the agreed head.
 7. **external review**: the job writes
    `osado/extreview-request-N.json` and a bundle (changed files, the
-   template on master, PR body, commit, VR results), and waits.
+   template and shared code at the branch base under `base/` and at
+   `origin/master` under `master/`, `refs.json` with their commits, PR
+   body, commit, VR results), and waits.
    `host/integration.sh extreview --watch` on the host runs
    `OSADO_REVIEW_MODEL` (by default `AUDIT_MODEL`, Opus on Bedrock) on it
    with `host/extreview.py osado`, read only, and writes
-   `osado/extreview-N.json`. Any finding, nits included, goes
-   back to the worker; after a code change the internal reviewer confirms
-   and every VR job runs again, then Opus looks again
-   (`EXTERNAL_REVIEW_ROUNDS`, 3). `EXTERNAL_REVIEW=0` skips the step.
+   `osado/extreview-N.json`. A blocker or a major goes back to the
+   worker, then the internal reviewer confirms and every VR job runs
+   again. Minors and nits are applied once and the review ends. After
+   `EXTERNAL_REVIEW_ROUNDS` (3) with a blocking finding the job stops as
+   `limit_external_review` and the PR stays a draft. `EXTERNAL_REVIEW=0`
+   skips the step. The stack is dropped as soon as the base PR merges.
    Then **ready**: `Draft: ` and `WIP` go, the PR leaves draft.
 8. **await**: the osado AI reviewer (`os-autoinst-review`) reviews first.
    Its suggestions are applied like a review. When it approved the head
    (or stayed silent for `BOT_WAIT_HOURS`), `REVIEWERS_PER_PR` humans
    from `OSADO_REVIEWERS` are requested, at most `REVIEWER_MAX_OPEN` open
    PRs per reviewer across all jobs. Every review, inline comment, PR
-   comment and red CI check starts a respond round: the worker decides
-   per item (`RESPONDER_STANCE.md`), changes and reverifies; the reviewer
-   agent and a style linter check the change and every reply; then the
-   orchestrator pushes, reruns every VR job, posts the replies (inline
-   replies in their thread, one PR comment for the rest) and asks the
-   approvers whose reviews mergify dismissed to look again.
+   comment and red CI check starts a respond round. The worker decides
+   each item itself, including design suggestions, and the reviewer
+   agent reviews the decision, not only the wording; they iterate until
+   they agree before anything is pushed or posted
+   (`RESPOND_REVIEW_ROUNDS`). A suggestion that makes sense is
+   implemented. Then the orchestrator pushes, reruns every VR job, posts
+   the replies (inline replies in their thread, one PR comment for the
+   rest) and re-requests review from everyone whose comment it answered
+   and from the approvers whose approval mergify dismissed on the push.
 9. **merge**: when two humans and the AI reviewer approved the current
    head, CI is green and nothing is pending, the job writes
    `results-integration/<pkg>/READY_TO_MERGE` and a line in
@@ -404,13 +419,13 @@ host/integration.sh merge libexif              # you merge
 
 | | integration |
 |---|---|
-| data directory | `ENABLER_DATA_INTEGRATION` (start from `data-example-integration/`) |
+| data directory | `ENABLER_DATA_INTEGRATION`, in the tree as `data-integration/` (example in `data-example-integration/`) |
 | package list | `integration_order.csv` (`PATTERNS` filters `pattern`) |
 | master prompt, stance | `INTEGRATION_PROMPT.md`, `RESPONDER_STANCE.md` |
 | container rules | `agent/integration/AGENTS.md` |
 | skills | `openqa-agnostic`, `openqa` (`skills-integration/`, `host/fetch-integration-skills.sh`) |
 | results | `results-integration/` (or `ENABLER_RESULTS_INTEGRATION`) |
-| container / volume | `ti-<pkg>` / `ti-work-<pkg>`, capped by `MAX_PRS` (5) |
+| container / volume | `ti-<pkg>` / `ti-work-<pkg>`, capped by `MAX_PRS` (default 5) |
 | git branches | `oqa/<pkg>` in the `GH_USER` fork |
 | progress rows | `$ENABLER_DATA_INTEGRATION/progress.md`, `[integration-enabler` |
 
@@ -810,6 +825,7 @@ changes. Their providers must be in `OPENCODE_CONFIG`; rerun
 | RUNTIME_DISK_MB | 10000 | functional: disk of the runtime-test VM |
 | AUTO_LEARN / CURATOR_MODEL / MAX_AUTO_LESSONS / LEARN_BATCH | 1 / reviewer / 60 / 6 | automatic lessons |
 | AUDIT_MODEL | amazon-bedrock/eu.anthropic.claude-opus-5-5 | external reviewer, on the host: self-review and audits |
+| OSADO_REVIEW_MODEL | `AUDIT_MODEL` | the final review of an integration PR, on the host; set it to use another model there |
 | ALLOW_BEDROCK_IN_CONTAINER | 0 | allow a Bedrock model for a container role |
 | AUDIT_FIX / AUDIT_CONFIRM | 1 / 1 | audits: revise on blocker/major, then confirm |
 | REPLY_POST | 0 | responder: 0 = drafts for you to post, 1 = post approved drafts |
