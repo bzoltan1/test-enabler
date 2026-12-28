@@ -85,6 +85,71 @@ def containers():
         return {}
 
 
+REPO = os.environ.get("OSADO_REPO", "os-autoinst/os-autoinst-distri-opensuse")
+BOT = os.environ.get("OSADO_BOT", "os-autoinst-review")
+ME = os.environ.get("GH_USER") or os.environ.get("OBS_USER", "")
+WANTED = int(os.environ.get("HUMAN_APPROVALS", 2))
+
+
+def _gh_api(path):
+    r = subprocess.run(["gh", "api", "-H", "Accept: application/vnd.github+json", path],
+                       capture_output=True, text=True, timeout=60)
+    return json.loads(r.stdout) if r.returncode == 0 and r.stdout.strip() else None
+
+
+def _gh_list(path):
+    out, page = [], 1
+    sep = "&" if "?" in path else "?"
+    while True:
+        chunk = _gh_api(f"{path}{sep}per_page=100&page={page}")
+        if not isinstance(chunk, list):
+            return None
+        out += chunk
+        if len(chunk) < 100:
+            return out
+        page += 1
+
+
+def compute_discussion(pr, reviews, inline, comments, handled, me=ME, bot=BOT,
+                       wanted=WANTED):
+    """(human comments, unhandled, approvals on the head) for one PR."""
+    def human(login):
+        return bool(login) and login != me and login != bot and not login.endswith("[bot]")
+
+    items = [{"user": c.get("user"), "id": c.get("id")} for c in comments or []]
+    items += [{"user": c.get("user"), "id": c.get("id")} for c in inline or []]
+    items += [{"user": r.get("user"), "id": r.get("id")} for r in reviews or []
+              if (r.get("body") or "").strip()]
+    human_items = [i for i in items if human(((i.get("user") or {}).get("login") or ""))]
+    lat = {}
+    for r in sorted(reviews or [], key=lambda r: r.get("submitted_at") or ""):
+        login = ((r.get("user") or {}).get("login") or "")
+        if r.get("state") in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED"):
+            lat[login] = {"state": r.get("state"),
+                          "commit": r.get("commit_id") if "commit_id" in r else r.get("commit")}
+    head = ((pr.get("head") or {}).get("sha") or "")
+    approvals = len([a for a, v in lat.items()
+                     if human(a) and v["state"] == "APPROVED" and v["commit"] == head])
+    unhandled = 0
+    for i in human_items:
+        if f"comment-{i['id']}" in handled or f"inline-{i['id']}" in handled or \
+                f"review-{i['id']}" in handled:
+            continue
+        unhandled += 1
+    return len(human_items), unhandled, approvals
+
+
+def discussion(pr_num, handled):
+    try:
+        pr = _gh_api(f"repos/{REPO}/pulls/{pr_num}") or {}
+        reviews = _gh_list(f"repos/{REPO}/pulls/{pr_num}/reviews") or []
+        inline = _gh_list(f"repos/{REPO}/pulls/{pr_num}/comments") or []
+        comments = _gh_list(f"repos/{REPO}/issues/{pr_num}/comments") or []
+        return compute_discussion(pr, reviews, inline, comments, set(handled or []))
+    except Exception:
+        return None
+
+
 def rows_for(now, cs):
     rows = []
     for path in glob.glob(os.path.join(RESULTS, "*", "state.json")):
@@ -130,6 +195,8 @@ def rows_for(now, cs):
                      "factory": phase("factory"), "sle": phase("sle"),
                      "stage": integration_stage(ph.get("osado", {})),
                      "pr": (ph.get("osado", {}).get("pr") or {}).get("url") or "-",
+                     "prno": (ph.get("osado", {}).get("pr") or {}).get("number"),
+                     "handled": ph.get("osado", {}).get("handled") or [],
                      "calls": s.get("agent_calls")})
     return rows
 
@@ -146,12 +213,25 @@ def main():
     ow = max(len(r["outcome"]) for r in rows)
     integration = MODE == "integration"
     if integration:
+        cache = {}
+        for r in rows:
+            n = r.get("prno")
+            if not n:
+                continue
+            if n not in cache:
+                cache[n] = discussion(n, r["handled"])
+            d = cache[n]
+            r["talk"] = "-" if not d else (f"{d[0]}" if not d[1] else f"{d[0]} ({d[1]} new)")
+            r["appr"] = "-" if not d else f"{d[2]}/{WANTED}"
+    if integration:
         sw = max(len("stage"), *(len(r["stage"]) for r in rows))
         prw = max(len("pr"), *(len(r["pr"]) for r in rows))
+        tw = max(len("comments"), *(len(r.get("talk", "-")) for r in rows))
+        aw = max(len("approvals"), *(len(r.get("appr", "-")) for r in rows))
         print(f'{"package":<{pw}}  {"outcome":<{ow}}  {"done":<10}  {"age":<5}  '
-              f'{"stage":<{sw}}  {"pr":<{prw}}  calls')
+              f'{"stage":<{sw}}  {"pr":<{prw}}  {"comments":<{tw}}  {"approvals":<{aw}}  calls')
         print(f'{"-" * pw}  {"-" * ow}  {"-" * 10}  {"-" * 5}  '
-              f'{"-" * sw}  {"-" * prw}  {"-" * 5}')
+              f'{"-" * sw}  {"-" * prw}  {"-" * tw}  {"-" * aw}  {"-" * 5}')
     else:
         print(f'{"package":<{pw}}  {"outcome":<{ow}}  {"done":<10}  {"age":<5}  '
               "factory phase | sle phase  calls")
@@ -166,7 +246,8 @@ def main():
         last = grp
         if integration:
             print(f'{r["pkg"]:<{pw}}  {r["outcome"]:<{ow}}  {r["day"]:<10}  {r["dur"]:<5}  '
-                  f'{r["stage"]:<{sw}}  {r["pr"]:<{prw}}  calls={r["calls"]}')
+                  f'{r["stage"]:<{sw}}  {r["pr"]:<{prw}}  {r.get("talk", "-"):<{tw}}  '
+                  f'{r.get("appr", "-"):<{aw}}  calls={r["calls"]}')
         else:
             print(f'{r["pkg"]:<{pw}}  {r["outcome"]:<{ow}}  {r["day"]:<10}  {r["dur"]:<5}  '
                   f'{r["factory"]} | {r["sle"]}  calls={r["calls"]}')

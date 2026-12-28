@@ -432,7 +432,8 @@ host/build-image.sh                            # also fetches the openQA skills,
 host/next-packages.sh --mode integration 5     # PATTERNS=contract by default
 host/run.sh --mode integration libexif         # one job; or host/drive.sh --mode integration
 setsid nohup host/integration.sh extreview --watch >>results-integration/extreview.log 2>&1 &
-host/integration.sh status                     # PRs, steps, what is missing
+host/integration.sh status                     # PRs, steps, what is missing,
+                                               # human comments (new) and approvals
 host/integration.sh attention                  # what needs you
 host/integration.sh merge libexif              # you merge
 setsid nohup host/integration.sh watch >>results-integration/watch.log 2>&1 &

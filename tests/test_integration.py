@@ -740,6 +740,38 @@ class Watch(unittest.TestCase):
         self.assertTrue(os.path.exists(os.path.join(HERE, "data-example-integration", "WATCH.txt")))
 
 
+class StatusColumns(unittest.TestCase):
+    def test_comments_and_approvals(self):
+        t = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, t)
+        env = {"PATH": os.environ["PATH"], "OBS_USER": "tester", "GH_USER": "tester",
+               "ENABLER_MODE": "integration", "ENABLER_CONF": os.devnull,
+               "ENABLER_RESULTS": t, "HOME": t}
+        old = dict(os.environ)
+        os.environ.update(env)
+        try:
+            import importlib.util
+            spec = importlib.util.spec_from_file_location(
+                f"status_{time.time_ns()}", os.path.join(HERE, "host", "status.py"))
+            m = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(m)
+            pr = {"head": {"sha": "h1"}}
+            reviews = [review("alice", "APPROVED"), review("bob", "APPROVED", commit="old"),
+                       review("carol", "CHANGES_REQUESTED", body="please fix"),
+                       review(m.BOT, "APPROVED", body="Initial review.")]
+            inline = [{"id": 7, "user": {"login": "carol"}, "body": "why"},
+                      {"id": 8, "user": {"login": "tester"}, "body": "ours"}]
+            comments = [{"id": 9, "user": {"login": "github-actions[bot]"}, "body": "x"}]
+            total, new, appr = m.compute_discussion(
+                pr, reviews, inline, comments, {"review-" + str(reviews[3]["id"])})
+            self.assertEqual(total, 2)          # carol's review and her inline comment
+            self.assertEqual(new, 2)            # carol review and inline unhandled
+            self.assertEqual(appr, 1)           # only alice approved the head
+        finally:
+            os.environ.clear()
+            os.environ.update(old)
+
+
 class GuardIntegration(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
