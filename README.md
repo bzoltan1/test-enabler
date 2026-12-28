@@ -3,11 +3,17 @@
 Containerized coding agents that enable the upstream tests of openSUSE
 Factory and SUSE Linux Enterprise packages, one package per container,
 from implementation to a submit request or pull request ready for human
-review. Two modes share the tools:
+review. Three modes share the tools:
 
 - **unit** (default): enable the upstream unit tests in `%check`;
 - **functional**: ship the upstream functional tests as an installable
-  `<name>-tests` subpackage and prove they run installed (see "Modes").
+  `<name>-tests` subpackage and prove they run installed;
+- **integration**: write an openQA-agnostic test for those `-tests`
+  subpackages in os-autoinst-distri-opensuse and carry the pull request
+  to a merge (see "Integration mode" below).
+
+See "Modes" for what each keeps separate, and "Integration mode:
+openQA-agnostic osado tests" for the third one.
 
 Next to them: automatic lessons from finished runs, an external review
 of the prompts and code, audits of submitted changes, and a responder
@@ -211,17 +217,21 @@ list is exhausted and nothing runs. It lowers the cap when memory or disk is
 tight, logs to `results/drive.log`, and stops at the time budget. Run it under
 `setsid nohup host/drive.sh --mode functional >/dev/null 2>&1 &` or in tmux.
 
-## Modes: unit tests or functional tests
+## Modes: unit tests, functional tests, integration
 
-The same tools run two jobs. The unit mode (the default, everything
+The same tools run three jobs. The unit mode (the default, everything
 above) enables the upstream unit tests in `%check`. The functional mode
 ships the upstream functional tests as an installable `<name>-tests`
-subpackage and proves that they run against the installed package.
+subpackage and proves that they run against the installed package. The
+integration mode takes those subpackages and writes openQA tests for
+them in os-autoinst-distri-opensuse, then carries each pull request to a
+merge; it is described in its own section below.
+
 Pick the mode once. `ENABLER_MODE=functional` in the environment, or
 `ENABLER_MODE=functional` in `enabler.conf`, makes every host script and
 Python tool (including `host/costs.py` run directly) work in that mode
-until changed; `--mode unit|functional` on a single command overrides it.
-Without either, the mode is `unit` exactly as before.
+until changed; `--mode unit|functional|integration` on a single command
+overrides it. Without either, the mode is `unit`.
 
 ```bash
 export ENABLER_MODE=functional     # this shell: no --mode needed
@@ -242,20 +252,30 @@ host/review-report.py --mode functional
 host/collect-learnings.py --mode functional
 ```
 
-Each mode keeps its own records, so the two never mix:
+```bash
+host/next-packages.sh --mode integration 3
+host/run.sh --mode integration libexif
+host/integration.sh status
+host/integration.sh attention
+```
 
-| | unit | functional |
-|---|---|---|
-| data directory | `ENABLER_DATA` | `ENABLER_DATA_FUNCTIONAL` (must differ) |
-| package list | `sle15_fix_order.csv` | `tests_fix_order.csv` |
-| master prompt | `ENABLE_TESTS_PROMPT.md` | `ENABLE_INSTALLED_TESTS_PROMPT.md` |
-| container rules | `agent/AGENTS.md` | `agent/functional/AGENTS.md` |
-| lessons in the image | `agent/lessons/` | `agent/functional/lessons/` |
-| results | `results/` | `results-functional/` (or `ENABLER_RESULTS_FUNCTIONAL`) |
-| progress rows | `$ENABLER_DATA/progress.md`, `[test-enabler` | `$ENABLER_DATA_FUNCTIONAL/progress.md`, `[functional-test-enabler` |
-| container / volume | `te-<pkg>` / `te-work-<pkg>` | `tf-<pkg>` / `tf-work-<pkg>` |
-| OBS/IBS branch projects | `home:$OBS_USER:branches:<prj>` | `home:$OBS_USER:branches:installed-tests:<prj>` |
-| git branches in forks | any except `installed-tests*` | `installed-tests*` only |
+Each mode keeps its own records, so they never mix:
+
+| | unit | functional | integration |
+|---|---|---|---|
+| data directory | `ENABLER_DATA` | `ENABLER_DATA_FUNCTIONAL` (must differ) | `ENABLER_DATA_INTEGRATION` (in the tree, `data-integration/`) |
+| package list | `sle15_fix_order.csv` | `tests_fix_order.csv` | `integration_order.csv` |
+| master prompt | `ENABLE_TESTS_PROMPT.md` | `ENABLE_INSTALLED_TESTS_PROMPT.md` | `INTEGRATION_PROMPT.md` |
+| container rules | `agent/AGENTS.md` | `agent/functional/AGENTS.md` | `agent/integration/AGENTS.md` |
+| lessons in the image | `agent/lessons/` | `agent/functional/lessons/` | `agent/integration/lessons/` |
+| results | `results/` | `results-functional/` | `results-integration/` |
+| progress rows | `[test-enabler` | `[functional-test-enabler` | `[integration-enabler` |
+| container / volume | `te-<pkg>` | `tf-<pkg>` | `ti-<pkg>` |
+| git branches | home branches | `installed-tests*` forks | `oqa/<pkg>` in the GitHub fork |
+| ends with | submit request, PR | `-tests` subpackage, PR | merged osado PR |
+
+The integration mode consumes what the functional mode ships: a package
+is a candidate only once its `-tests` binary is in Tumbleweed.
 
 Both modes change the same spec, so they also must not overlap in time:
 - `run.sh` does not start a package while the other mode's container
