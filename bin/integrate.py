@@ -1420,11 +1420,13 @@ End with one line: REPORT WRITTEN.""")
             txt = self.git("show", f"HEAD:{f}", check=False)
             os.makedirs(os.path.dirname(f"{d}/files/{f}"), exist_ok=True)
             open(f"{d}/files/{f}", "w").write(txt + "\n")
-        for f in list(TEMPLATE_FILES) + [x for x in files if x.startswith("schedule/")]:
-            txt = self.git("show", f"{self.base()}:{f}", check=False)
-            if txt:
-                os.makedirs(os.path.dirname(f"{d}/master/{f}"), exist_ok=True)
-                open(f"{d}/master/{f}", "w").write(txt + "\n")
+        for f in list(TEMPLATE_FILES) + [x for x in files if x.startswith("schedule/")] + \
+                [f for f in files if f.endswith("helper.sh")]:
+            for label, ref in (("base", self.base()), ("master", "origin/master")):
+                txt = self.git("show", f"{ref}:{f}", check=False)
+                if txt:
+                    os.makedirs(os.path.dirname(f"{d}/{label}/{f}"), exist_ok=True)
+                    open(f"{d}/{label}/{f}", "w").write(txt + "\n")
         open(f"{d}/change.diff", "w").write(self.git("diff", f"{self.base()}...HEAD") + "\n")
         open(f"{d}/commit.txt", "w").write(self.git("log", "-1", "--format=%B") + "\n")
         open(f"{d}/pr_title.txt", "w").write(rep["pr_title"] + "\n")
@@ -1436,6 +1438,10 @@ End with one line: REPORT WRITTEN.""")
             return
         p = self.ph(PH)
         while True:
+            if self.unstack():
+                p["ext_round"] = 0
+                self.save()
+                p = self.ph(PH)
             n = p.get("ext_round", 0) + 1
             if n > EXTERNAL_ROUNDS:
                 raise Stop("limit_external_review", f"the external reviewer still had findings "
@@ -1466,8 +1472,32 @@ End with one line: REPORT WRITTEN.""")
                 time.sleep(600)
                 continue
             finds = rv.get("findings") or []
+            blocking = [f for f in finds if f.get("severity") in ("blocker", "major")]
             self.log(f"external review {n}: {rv.get('verdict')}, {len(finds)} findings")
-            if rv.get("verdict") == "approve" and not finds:
+            if not finds:
+                return rv
+            if not blocking:
+                # Only minor things and nits remain: apply them and finish.
+                # Demanding another full external round for them is how gc,
+                # json-c and taglib died at the round limit.
+                self.worker(PH, f"polish-ext{n}", new_session=True, message=self.header(
+                    f"polish after external review {n}") + f"""
+The external reviewer approved the direction with minor findings and nits:
+{out}
+Apply them, or explain in report.json notes why one is wrong. Do not
+restructure. Run the local gate, amend the one commit, update pr_body.md
+and report.json, leave git status clean. Do not push. If you changed a
+committed file the orchestrator reruns the verification runs at the new
+head.
+End with one line: REPORT WRITTEN.""")
+                rep = self.get_report(PH, f"polish-ext{n}", "Apply the findings.")
+                if rep["outcome"] != "ready":
+                    raise Stop(rep["outcome"], rep.get("reason", ""))
+                if self.git("rev-parse", "HEAD") != p.get("head"):
+                    self.publish()
+                    self.vr_until_green(f"final-ext{n}", f"after external polish {n}")
+                else:
+                    self.refresh_body()
                 return rv
             self.worker(PH, f"fixext{n}", new_session=True, message=self.header(
                 f"fix external review {n}") + f"""

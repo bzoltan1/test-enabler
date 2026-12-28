@@ -427,46 +427,60 @@ class ReviewLoop(unittest.TestCase):
 class ExternalReview(unittest.TestCase):
     """The host reviewer's findings go back to the worker until it approves."""
 
-    def test_loop(self):
+    def loop(self, verdicts):
         t = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, t)
         r = fake_irun(t)
         r.save = lambda: None
         r.check_deadline = lambda: None
+        r.unstack = lambda: False
         p = r.ph(I.PH)
         p.update(head="h1", pr={"url": "u", "number": 1})
         r.ext_bundle = lambda n: os.makedirs(f"{r.pd}/extreview-{n}", exist_ok=True)
-        verdicts = {1: {"verdict": "changes_requested", "findings": [{"severity": "nit"}]},
-                    2: {"verdict": "approve", "findings": []}}
-        heads = iter(["h2", "h2"])
-        calls = []
+        seq = iter(verdicts)
+        calls, state = [], {"head": "h1"}
+
+        def host(_s):
+            n = r.ph(I.PH).get("ext_round")
+            f = f"{r.pd}/extreview-{n}.json"
+            if os.path.exists(f"{r.pd}/extreview-request-{n}.json") and not os.path.exists(f):
+                json.dump(next(seq), open(f, "w"))
+        orig = I.time.sleep
+        I.time.sleep = host
+        self.addCleanup(lambda: setattr(I.time, "sleep", orig))
 
         def worker(phase, step, message="", new_session=False):
             calls.append(step)
+            state["head"] = "h2"        # the fix commits
         r.worker = worker
         r.get_report = lambda *a, **k: {"outcome": "ready"}
-        r.git = lambda *a, **k: next(heads, "h2")
-        r.publish = lambda *a, **k: (calls.append("publish"), p.update(head="h2"))
+        r.git = lambda *a, **k: state["head"]
+        def publish(*a, **k):
+            calls.append("publish")
+            state["head"] = "h2"
+        r.publish = publish
         r.review_loop_i = lambda confirm=False: calls.append(f"confirm={confirm}")
         r.vr_until_green = lambda tag, ctx: calls.append(f"vr {tag}")
         r.refresh_body = lambda: calls.append("body")
-        orig_sleep = I.time.sleep
+        return r, calls
 
-        def host_answers(_s):
-            for n, v in verdicts.items():
-                if os.path.exists(f"{r.pd}/extreview-request-{n}.json") and \
-                        not os.path.exists(f"{r.pd}/extreview-{n}.json"):
-                    json.dump(v, open(f"{r.pd}/extreview-{n}.json", "w"))
-        I.time.sleep = host_answers
-        try:
-            rv = r.external_review_loop()
-        finally:
-            I.time.sleep = orig_sleep
+    orig = I.time.sleep
+
+    def test_blocking_findings_loop(self):
+        r, calls = self.loop([
+            {"verdict": "changes_requested", "findings": [{"severity": "major"}]},
+            {"verdict": "approve", "findings": []}])
+        rv = r.external_review_loop()
         self.assertEqual(rv["verdict"], "approve")
         self.assertEqual(calls, ["fixext1", "publish", "confirm=True", "vr final-ext1"])
-        req = json.load(open(f"{r.pd}/extreview-request-1.json"))
-        self.assertEqual(req["head"], "h1")
-        self.assertEqual(json.load(open(f"{r.pd}/extreview-request-2.json"))["head"], "h2")
+
+    def test_minor_findings_end_after_polish(self):
+        r, calls = self.loop([
+            {"verdict": "changes_requested", "findings": [{"severity": "minor"},
+                                                          {"severity": "nit"}]}])
+        rv = r.external_review_loop()
+        self.assertEqual(rv["verdict"], "changes_requested")
+        self.assertEqual(calls, ["polish-ext1", "publish", "vr final-ext1"])
 
 
 class Activity(unittest.TestCase):

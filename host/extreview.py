@@ -446,11 +446,12 @@ reviewer (os-autoinst-review) would find. Be very strict. Nits count.
 
 PR: {url}  (still a draft; head {head})
 Read INDEX.md first. The bundle holds:
-- files/: every changed file at the head; master/: the template and the
-  shared code on origin/master (libavif.pm, testLibavif/runtest,
-  helper.sh, agnosticTestRunner.pm, t/62, the schedule file before the
-  change); change.diff; commit.txt (the commit message); pr_title.txt
-  and pr_body.md (the PR as reviewers see it, VR table included).
+- files/: every changed file at the head.
+- base/: the template and shared code at the branch's base (for a
+  stacked branch that is the open base PR, not master). master/: the
+  same paths at origin/master. Compare them before concluding that the
+  base is stale: while the base PR is open, "Depends on #N." in the body
+  is correct even though master/ lacks those files.
 - phase/: report.json, vr/*.json (every verification job with its
   results), vr_table.md, review-*.json (the internal rounds), logs/.
 - agent/: the master prompt and the lessons; they are the rules.
