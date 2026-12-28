@@ -858,6 +858,7 @@ changes. Their providers must be in `OPENCODE_CONFIG`; rerun
 | RUNTIME_DISK_MB | 10000 | functional: disk of the runtime-test VM |
 | AUTO_LEARN / CURATOR_MODEL / MAX_AUTO_LESSONS / LEARN_BATCH | 1 / reviewer / 60 / 6 | automatic lessons |
 | AUDIT_MODEL | amazon-bedrock/eu.anthropic.claude-opus-5-5 | external reviewer, on the host: self-review and audits |
+| INTEGRATION_POLL_SECONDS | 300 | seconds between polls of an open PR for new comments |
 | OSADO_REVIEW_MODEL | `AUDIT_MODEL` | the final review of an integration PR, on the host; set it to use another model there |
 | ALLOW_BEDROCK_IN_CONTAINER | 0 | allow a Bedrock model for a container role |
 | AUDIT_FIX / AUDIT_CONFIRM | 1 / 1 | audits: revise on blocker/major, then confirm |

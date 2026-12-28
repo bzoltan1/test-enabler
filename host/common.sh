@@ -35,7 +35,7 @@ _override=(SHADOW_REVIEWERS WORKER_MODEL REVIEWER_MODEL MODEL_LIMITS SHADOW_MAX_
            GH_USER OSADO_REVIEWERS REVIEWERS_PER_PR REVIEWER_MAX_OPEN REVIEW_ROUNDS_MIN
            REVIEW_ROUNDS_MAX MAX_PRS INTEGRATION_DRY_RUN INTEGRATION_REPLY_POST HUMAN_APPROVALS
            EXTERNAL_REVIEW EXTERNAL_REVIEW_ROUNDS EXTERNAL_REVIEW_WAIT_HOURS OSADO_BASE
-           OSADO_REVIEW_MODEL)
+           OSADO_REVIEW_MODEL INTEGRATION_POLL_SECONDS)
 declare -A _env
 for v in "${_override[@]}"; do [ -n "${!v+x}" ] && _env[$v]=${!v}; done
 set -a
@@ -135,7 +135,8 @@ case $ENABLER_MODE in
                -e INTEGRATION_REPLY_POST="${INTEGRATION_REPLY_POST:-1}"
                -e EXTERNAL_REVIEW="${EXTERNAL_REVIEW:-1}" -e EXTERNAL_REVIEW_ROUNDS="${EXTERNAL_REVIEW_ROUNDS:-3}"
                -e EXTERNAL_REVIEW_WAIT_HOURS="${EXTERNAL_REVIEW_WAIT_HOURS:-24}"
-               -e OSADO_BASE="${OSADO_BASE:-}") ;;
+               -e OSADO_BASE="${OSADO_BASE:-}"
+               -e INTEGRATION_POLL_SECONDS="${INTEGRATION_POLL_SECONDS:-300}") ;;
   *) echo "unknown mode '$ENABLER_MODE' (unit, functional or integration)" >&2; exit 2 ;;
 esac
 # Python helpers and sync-progress read these.

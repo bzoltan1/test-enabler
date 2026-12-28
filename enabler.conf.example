@@ -176,6 +176,8 @@ OPENQA_CLIENT_CONF=$HOME/.config/openqa/client.conf
 OSADO_REVIEWERS=
 REVIEWERS_PER_PR=3
 REVIEWER_MAX_OPEN=2
+# Seconds between polls of an open PR for new comments (default 300).
+#INTEGRATION_POLL_SECONDS=300
 # Open PRs at a time, internal review rounds, approvals needed.
 MAX_PRS=5
 REVIEW_ROUNDS_MIN=5
