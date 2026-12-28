@@ -435,6 +435,7 @@ setsid nohup host/integration.sh extreview --watch >>results-integration/extrevi
 host/integration.sh status                     # PRs, steps, what is missing
 host/integration.sh attention                  # what needs you
 host/integration.sh merge libexif              # you merge
+setsid nohup host/integration.sh watch >>results-integration/watch.log 2>&1 &
 ```
 
 | | integration |
@@ -448,6 +449,12 @@ host/integration.sh merge libexif              # you merge
 | container / volume | `ti-<pkg>` / `ti-work-<pkg>`, capped by `MAX_PRS` (default 5) |
 | git branches | `oqa/<pkg>` in the `GH_USER` fork |
 | progress rows | `$ENABLER_DATA_INTEGRATION/progress.md`, `[integration-enabler` |
+
+`host/integration.sh watch` keeps a responder armed for the packages in
+`data-integration/WATCH.txt`: whenever the container is gone and the PR
+still has fewer than `HUMAN_APPROVALS` human approvals on its head, it
+resets the state and starts the job again, so comments keep being
+answered without anyone watching. A merged or closed PR is left alone.
 
 `INTEGRATION_DRY_RUN=1` runs everything up to the draft without a push,
 a PR or a clone. `INTEGRATION_REPLY_POST=0` drafts the replies without

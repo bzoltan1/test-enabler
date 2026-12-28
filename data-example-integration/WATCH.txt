@@ -1,0 +1,3 @@
+# PRs that must stay attended until they have the required human
+# approvals. One package per line; the PR number is read from its state.
+libavif

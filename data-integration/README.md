@@ -13,6 +13,7 @@ Versioned here
 | `LESSONS_OPENQA_AGNOSTIC.md` | curated lessons from the review rounds of the template PR and from the first runs |
 | `integration_order.csv` | the prioritized candidate list |
 | `HOLD.txt` | packages that are not picked |
+| `WATCH.txt` | packages whose PR must stay attended by `host/integration.sh watch`, one per line, until it has the required human approvals |
 | `README.md` | this file |
 
 Local only, ignored by git

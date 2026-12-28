@@ -1,5 +1,6 @@
 #!/bin/bash
-# Owner tools of the integration mode: status, attention, merge, release.
+# Owner tools of the integration mode: status, attention, merge, release,
+# extreview and watch.
 # See host/integration.py. Runs with your own gh login, never in a container.
 set -euo pipefail
 source "$(dirname "$0")/common.sh" --mode integration

@@ -24,3 +24,4 @@ data-integration/*
 !data-integration/integration_order.csv
 !data-integration/HOLD.txt
 !data-integration/README.md
+!data-integration/WATCH.txt

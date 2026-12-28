@@ -6,19 +6,25 @@
   host/integration.sh merge PKG         re-check on GitHub, confirm, merge
   host/integration.sh release PKG       free the reviewers assigned to PKG
   host/integration.sh extreview [--watch]
-                                        run the external (Opus) reviews the jobs
-                                        requested; --watch keeps polling
+                                        run the external review model on the
+                                        reviews the jobs requested
+  host/integration.sh watch [--once]
+                                        keep a responder armed for the PRs in
+                                        data-integration/WATCH.txt until each
+                                        has the required human approvals
 
 The containers never merge. `merge` checks the same conditions the
 container checked (two human approvals and the osado AI reviewer on the
 current head, CI green, not a draft, no WIP) against GitHub right now,
 shows them, and merges only after you type yes.
 """
+import fcntl
 import glob
 import json
 import os
 import subprocess
 import sys
+import time
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(HERE, "host"))
@@ -30,6 +36,9 @@ sys.path.insert(0, os.path.join(HERE, "bin"))
 import integrate as I  # noqa: E402
 
 RES = os.environ.get("ENABLER_RESULTS") or enabler_mode.RES
+DATA = os.environ.get("ENABLER_DATA") or ""
+WATCH = os.path.join(DATA, "WATCH.txt")
+WATCH_POLL = int(os.environ.get("WATCH_POLL", 300))
 
 
 def gh(*a, check=True):
@@ -128,6 +137,90 @@ def extreview(watch):
         time.sleep(int(os.environ.get("EXTREVIEW_POLL", 120)))
 
 
+def human_approvals(pr_num):
+    """The PR, and the humans whose latest decisive review approved its head."""
+    pr = json.loads(gh("api", f"repos/{I.UPSTREAM}/pulls/{pr_num}") or "{}")
+    reviews = api_list(f"repos/{I.UPSTREAM}/pulls/{pr_num}/reviews")
+    head = ((pr.get("head") or {}).get("sha") or "")
+    lat = I.latest_reviews(reviews)
+    approvers = sorted(a for a, v in lat.items()
+                       if a not in (I.GH_USER, I.BOT) and not I.is_bot(a)
+                       and v["state"] == "APPROVED" and v["commit"] == head)
+    return pr, approvers
+
+
+def container_running(pkg):
+    out = subprocess.run(["podman", "inspect", "-f", "{{.State.Running}}", f"ti-{pkg}"],
+                         capture_output=True, text=True).stdout.strip()
+    return out == "true"
+
+
+def rearm(pkg):
+    """Clear a finished state so the container resumes in the await step."""
+    f = f"{RES}/{pkg}/state.json"
+    s = json.load(open(f))
+    ph = (s.get("phases") or {}).get("osado") or {}
+    for k in ("finished", "outcome", "reason"):
+        s.pop(k, None)
+    ph["status"] = "pending"
+    json.dump(s, open(f, "w"), indent=2)
+    subprocess.run(["podman", "rm", "-f", f"ti-{pkg}"], capture_output=True)
+    subprocess.Popen(["bash", os.path.join(HERE, "host", "run.sh"), "--mode", "integration", pkg],
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     start_new_session=True)
+
+
+def watch(once):
+    """Keep a responder armed for every PR in WATCH.txt.
+
+    Armed means a container that polls the PR and answers new comments. It
+    is started again whenever it exits while the PR is open and has fewer
+    than HUMAN_APPROVALS human approvals on the head.
+    """
+    if not DATA:
+        sys.exit("ENABLER_DATA_INTEGRATION is not set")
+    try:
+        lines = [l.split("#")[0].strip() for l in open(WATCH)]
+    except OSError:
+        sys.exit(f"no {WATCH}; one package per line")
+    pkgs = [l for l in lines if l]
+    if not pkgs:
+        sys.exit(f"{WATCH} is empty")
+    os.makedirs(RES, exist_ok=True)
+    lock = open(f"{RES}/.watch.lock", "a")
+    fcntl.flock(lock, fcntl.LOCK_EX)                 # one watcher only
+    while True:
+        for pkg in pkgs:
+            f = f"{RES}/{pkg}/state.json"
+            if not os.path.exists(f):
+                print(f"{pkg}: no state yet, skipped")
+                continue
+            pr_num = ((json.load(open(f)).get("phases") or {}).get("osado", {})
+                      .get("pr") or {}).get("number")
+            if not pr_num:
+                print(f"{pkg}: no PR recorded, skipped")
+                continue
+            try:
+                pr, approvers = human_approvals(pr_num)
+            except SystemExit as e:                  # gh failed: try next poll
+                print(f"{pkg}: cannot read PR {pr_num}: {e}")
+                continue
+            if pr.get("merged") or pr.get("state") == "closed":
+                print(f"{pkg}: PR {pr_num} is {('merged' if pr.get('merged') else 'closed')}, "
+                      "not re-arming")
+                continue
+            if container_running(pkg):
+                continue
+            if len(approvers) >= I.HUMAN_APPROVALS:
+                print(f"{pkg}: PR {pr_num} has {len(approvers)} human approvals, not re-arming")
+                continue
+            print(f"{pkg}: PR {pr_num} open with {len(approvers)} human approvals, arming")
+            rearm(pkg)
+        if once:
+            return
+        time.sleep(WATCH_POLL)
+
+
 def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else "status"
     if cmd == "status":
@@ -142,6 +235,8 @@ def main():
         merge(sys.argv[2])
     elif cmd == "extreview":
         extreview("--watch" in sys.argv[2:])
+    elif cmd == "watch":
+        watch("--once" in sys.argv[2:])
     elif cmd == "release" and len(sys.argv) > 2:
         release(sys.argv[2])
     else:

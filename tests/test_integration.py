@@ -697,6 +697,49 @@ class Labels(unittest.TestCase):
         self.assertTrue(any("could not add label" in c for c in calls if isinstance(c, str)))
 
 
+class Watch(unittest.TestCase):
+    def test_rearm_clears_the_finished_state(self):
+        t = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, t)
+        os.makedirs(f"{t}/res/libavif")
+        json.dump({"finished": "x", "outcome": "already_enabled", "reason": "y",
+                   "phases": {"osado": {"status": "finished", "pr": {"number": 1}}}},
+                  open(f"{t}/res/libavif/state.json", "w"))
+        env = {"PATH": os.environ["PATH"], "OBS_USER": "tester", "GH_USER": "tester",
+               "ENABLER_MODE": "integration", "ENABLER_CONF": os.devnull,
+               "ENABLER_RESULTS": f"{t}/res", "ENABLER_DATA": t, "HOME": t}
+        old = dict(os.environ)
+        os.environ.update(env)
+        try:
+            import importlib.util
+            spec = importlib.util.spec_from_file_location(
+                f"integration_{time.time_ns()}", os.path.join(HERE, "host", "integration.py"))
+            m = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(m)
+            calls = []
+            orig_run, orig_popen = subprocess.run, subprocess.Popen
+            m.subprocess.run = lambda argv, **k: calls.append(argv) or type(
+                "R", (), {"stdout": "false"})()
+            m.subprocess.Popen = lambda argv, **k: calls.append(argv)
+            try:
+                m.rearm("libavif")
+            finally:
+                subprocess.run, subprocess.Popen = orig_run, orig_popen
+            st = json.load(open(f"{t}/res/libavif/state.json"))
+            self.assertNotIn("finished", st)
+            self.assertNotIn("outcome", st)
+            self.assertEqual(st["phases"]["osado"]["status"], "pending")
+            self.assertIn(["podman", "rm", "-f", "ti-libavif"], calls)
+            self.assertTrue(any("run.sh" in " ".join(c) and "libavif" in c for c in calls
+                                if isinstance(c, list)))
+        finally:
+            os.environ.clear()
+            os.environ.update(old)
+
+    def test_watch_file_present(self):
+        self.assertTrue(os.path.exists(os.path.join(HERE, "data-example-integration", "WATCH.txt")))
+
+
 class GuardIntegration(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
