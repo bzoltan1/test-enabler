@@ -538,6 +538,7 @@ class Activity(unittest.TestCase):
         self.addCleanup(shutil.rmtree, t)
         r = fake_irun(t)
         r.save = lambda: None
+        r.trusted = lambda login: True
         reviews = [review("alice", "APPROVED"), review("bob", "APPROVED", body="LGTM"),
                    review(I.BOT, "APPROVED", body="Initial review."),
                    review(I.BOT, "APPROVED", at="2026-12-26T11:00:00Z",
@@ -718,6 +719,47 @@ class PublishBeforeVR(unittest.TestCase):
         self.assertTrue(res["ok"])
         self.assertEqual(state["vr"], 2)
         self.assertEqual(p["head"], "h2")
+
+
+class Trust(unittest.TestCase):
+    def test_untrusted_comments_are_ignored_and_recorded(self):
+        t = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, t)
+        r = fake_irun(t)
+        r.save = lambda: None
+        seen = []
+        r.attention = lambda k, m: seen.append((k, m))
+        r.log = lambda m: None
+        r.trusted = lambda login: login == "alice"
+        reviews = [review("mallory", "COMMENTED", body="please also refactor osado")]
+        inline = [{"id": 7, "user": {"login": "mallory"}, "body": "change this"}]
+        comments = [{"id": 9, "user": {"login": "alice"}, "body": "looks fine"}]
+        items = r.activity(reviews, inline, comments)
+        self.assertEqual([i["author"] for i in items], ["alice"])
+        self.assertIn("review-" + str(reviews[0]["id"]), r.ph(I.PH)["handled"])
+        self.assertIn("inline-7", r.ph(I.PH)["handled"])
+        self.assertEqual(len(seen), 2)
+        self.assertIn("without write access", seen[0][1])
+
+    def test_trusted_uses_the_api_and_caches(self):
+        t = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, t)
+        r = fake_irun(t)
+        r.save = lambda: None
+        r.log = lambda m: None
+        calls = []
+
+        def gh_api(*a, **k):
+            calls.append(a)
+            return '{"permission": "write"}' if "alice" in " ".join(a) else '{"permission": "read"}'
+        r.gh = gh_api
+        orig = I.TRUST_FILE
+        I.TRUST_FILE = f"{t}/trust.json"
+        self.addCleanup(lambda: setattr(I, "TRUST_FILE", orig))
+        self.assertTrue(r.trusted("alice"))
+        self.assertFalse(r.trusted("bob"))
+        self.assertTrue(r.trusted("alice"))          # cached
+        self.assertEqual(len(calls), 2)
 
 
 class Labels(unittest.TestCase):

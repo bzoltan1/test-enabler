@@ -54,6 +54,12 @@ O3 = E.get("OPENQA_HOST", "https://openqa.opensuse.org").rstrip("/")
 BRANCH_PREFIX = "oqa/"
 NEG_PREFIX = "oqa-neg/"
 BOT = E.get("OSADO_BOT", "os-autoinst-review")
+# Comments steer the agents, so only people with write access to osado may
+# do it. OSADO_TRUSTED_LOGINS adds logins that are trusted without the
+# check; it defaults to the AI reviewer because the merge waits for it.
+TRUSTED = {x.strip() for x in E.get("OSADO_TRUSTED_LOGINS", BOT).split(",") if x.strip()}
+TRUST_FILE = "/results/.osado-trust.json"
+TRUST_TTL = int(E.get("OSADO_TRUST_TTL", 3600))
 IGNORED_BOTS = {"mergify", "mergify[bot]", "github-actions", "github-actions[bot]",
                 "codecov", "codecov[bot]"}
 ROUNDS_MIN = int(E.get("REVIEW_ROUNDS_MIN", 5))
@@ -1690,6 +1696,41 @@ End with one line: REPORT WRITTEN.""")
                          "name,state,bucket,link", as_json=True, check=False) or []
         return pr, reviews, inline, comments, checks
 
+    def trusted(self, login):
+        """May this login's comments steer the work? Write access, or trusted."""
+        if not login:
+            return False
+        if login == GH_USER or login in TRUSTED:
+            return True
+        if login in IGNORED_BOTS:
+            return False
+        now = time.time()
+        try:
+            cache = json.load(open(TRUST_FILE))
+        except (OSError, ValueError):
+            cache = {}
+        hit = cache.get(login)
+        if hit and now - hit.get("at", 0) < TRUST_TTL:
+            return bool(hit.get("write"))
+        out = self.gh("api", f"repos/{UPSTREAM}/collaborators/{login}/permission",
+                      check=False)
+        perm = ""
+        try:
+            perm = (json.loads(out or "{}").get("permission") or "")
+        except ValueError:
+            perm = ""
+        write = perm in ("admin", "maintain", "write")
+        cache[login] = {"write": write, "permission": perm or "none", "at": now}
+        try:
+            tmp = f"{TRUST_FILE}.tmp{os.getpid()}"
+            json.dump(cache, open(tmp, "w"), indent=1)
+            os.replace(tmp, TRUST_FILE)
+        except OSError:
+            pass
+        if not write:
+            self.log(f"comment from {login} ignored: permission {perm or 'none'} on {UPSTREAM}")
+        return write
+
     def activity(self, reviews, inline, comments):
         """Unhandled items from other people and from the osado AI reviewer."""
         p = self.ph(PH)
@@ -1699,6 +1740,12 @@ End with one line: REPORT WRITTEN.""")
             login = (r.get("user") or {}).get("login", "")
             key = f"review-{r.get('id')}"
             if key in done or login == GH_USER or (is_bot(login) and login != BOT):
+                continue
+            if not self.trusted(login):
+                p["handled"].append(key)
+                self.attention(f"untrusted-{key}",
+                               f"ignored a review from {login} without write access")
+                self.save()
                 continue
             body = (r.get("body") or "").strip()
             st = r.get("state")
@@ -1719,6 +1766,12 @@ End with one line: REPORT WRITTEN.""")
             key = f"inline-{c.get('id')}"
             if key in done or login == GH_USER or (is_bot(login) and login != BOT):
                 continue
+            if not self.trusted(login):
+                p["handled"].append(key)
+                self.attention(f"untrusted-{key}",
+                               f"ignored a comment from {login} without write access")
+                self.save()
+                continue
             items.append({"key": key, "type": "inline", "id": c.get("id"), "author": login,
                           "body": c.get("body"), "path": c.get("path"),
                           "line": c.get("line") or c.get("original_line"),
@@ -1729,6 +1782,12 @@ End with one line: REPORT WRITTEN.""")
             login = (c.get("user") or {}).get("login", "")
             key = f"comment-{c.get('id')}"
             if key in done or login == GH_USER or (is_bot(login) and login != BOT):
+                continue
+            if not self.trusted(login):
+                p["handled"].append(key)
+                self.attention(f"untrusted-{key}",
+                               f"ignored a comment from {login} without write access")
+                self.save()
                 continue
             items.append({"key": key, "type": "comment", "id": c.get("id"), "author": login,
                           "body": c.get("body"), "at": c.get("created_at"),
@@ -1787,7 +1846,10 @@ End with one line: REPORT WRITTEN.""")
                 if not humans and age > dt.timedelta(days=HUMAN_WAIT_DAYS):
                     self.attention(f"humans-wait-{head}", "no human review after "
                                    f"{HUMAN_WAIT_DAYS:.0f} days ({', '.join(p['reviewers'])})")
-            ready, approvers, missing = merge_readiness(pr, reviews, checks)
+            human_reviews = [r for r in reviews
+                             if ((r.get("user") or {}).get("login") in (BOT, GH_USER)
+                                 or self.trusted(((r.get("user") or {}).get("login") or "")))]
+            ready, approvers, missing = merge_readiness(pr, human_reviews, checks)
             p["readiness"] = {"at": ts(), "head": head, "ready": ready, "approvers": approvers,
                               "missing": missing}
             self.save()

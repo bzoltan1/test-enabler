@@ -451,7 +451,10 @@ setsid nohup host/integration.sh watch >>results-integration/watch.log 2>&1 &
 | git branches | `oqa/<pkg>` in the `GH_USER` fork |
 | progress rows | `$ENABLER_DATA_INTEGRATION/progress.md`, `[integration-enabler` |
 
-A review comment, human or AI, may change this PR only: its code, its
+Only comments from people with write access to osado are processed; the
+AI reviewer is trusted by default through `OSADO_TRUSTED_LOGINS`, which
+can be emptied to require write access from everyone. A review comment,
+human or AI, may change this PR only: its code, its
 body and its verification runs. More work in osado is in scope only when
 the PR already touches those files; anything else is out of scope and is
 never done. The template PR cannot grow beyond the files it already has.

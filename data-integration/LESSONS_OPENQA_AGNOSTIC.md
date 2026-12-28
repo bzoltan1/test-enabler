@@ -371,6 +371,13 @@ review; round 1 (correctness) requested changes. What it taught:
   the first batch had to be told that another package, another branch or
   the host is not part of a review, whatever the comment asks.
 
+- **A comment steers the work only from someone with write access to
+  osado.** Public PRs accept comments from anyone; the job checks the
+  collaborator permission (admin, maintain, write) and caches it, and
+  records an ignored comment once in ATTENTION.md. The AI reviewer is
+  trusted by default because the merge waits on it; `OSADO_TRUSTED_LOGINS`
+  controls that.
+
 ## Evidence the reviewer reads (first batch, 2026-12-28)
 
 - **A bundle names its refs.** `base/` is the branch base, and for a
