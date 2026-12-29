@@ -21,15 +21,15 @@ heads below. The watch loop and the extreview watcher are running.
 | PR | package | head | bot | humans on head |
 |---|---|---|---|---|
 | 27745 | libexif | `5816b3cc2f` | approved | 0 |
-| 27746 | oqs-provider | `2519b9a1` | requested (see below) | 0 |
+| 27746 | oqs-provider | `2519b9a1` | approved (see below) | 0 |
 | 27747 | json-c | `4b2cd8b3` | approved | 0 |
 | 27748 | protobuf-c | `100b1deb` | approved | 1 (ricardobranco777) |
 | 27750 | taglib | `bbd1550c` | approved | 1 (ricardobranco777) |
 
 The AI reviewer skipped `2519b9a1` after the 12:22 force-push; it was
-requested again on 2026-12-29 17:50. A bot approval of an old head does
-not carry, so oqs-provider cannot go ready until the bot reviews the
-head or abstains.
+requested again at 17:50 and approved the head at 17:58. A bot approval
+of an old head does not carry, so a skipped head needs the explicit
+re-request before the PR can go ready.
 
 Merged/open state differs often; verify with `host/status.sh --mode
 integration` (columns now: package, outcome, done, age, stage, pr,
@@ -157,7 +157,7 @@ and baked into the image via `host/fetch-integration-skills.sh`
   `host/next_packages.py`; do not while reviewer time is the bottleneck.
 - protobuf-c #27748 and taglib #27750 each need one more human approval
   on their current heads. libexif, json-c and oqs-provider need two.
-  The oqs bot was re-requested and must review `2519b9a1` or abstain.
+  The oqs bot was re-requested and approved `2519b9a1` at 17:58.
 - `tests-rpm-macros` SR 1408919 -> Base:System: once accepted and in
   Tumbleweed, convert `dtc` (SR 1408138) to `BuildRequires:
   tests-rpm-macros` + `%tests_install_runner`/`%tests_install_data`/
