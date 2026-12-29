@@ -3,33 +3,48 @@
 Everything uncommitted on the owner's machine. Repo:
 `<repo>`. Live data dir:
 `data-integration/` (`ENABLER_DATA_INTEGRATION` now points there, not
-`integration_review/`). GitHub token file: `~/gh_classic_token`
-(public_repo only). Local skills: `~/.config/opencode/skills/`.
-Image: `localhost/test-enabler:latest` (`b66c281fe891`, rebuilt late on 2026-12-29).
+`integration_review/`). GitHub token file: `~/gh_host_token` (the host
+token, scopes `gist, read:org, repo, user, workflow`); the limited
+`~/gh_classic_token` (public_repo only) still exists but is no longer
+used. It was injected late on 2026-12-29 after the workflow-scope wall
+(below). Local skills: `~/.config/opencode/skills/`.
+Image: `localhost/test-enabler:latest` (`0e84ab4c65ce`, rebuilt late on 2026-12-29).
 Tests: `python3 -m unittest discover -s tests` -> 179 pass in the working
 tree (HEAD plus the uncommitted `tests/test_integration.py` changes).
 
 ## Where things stand right now
 
-Five integration containers running (MAX_PRS=7):
-`ti-protobuf-c` #27748, `ti-json-c` #27747, `ti-oqs-provider` #27746,
-`ti-taglib` #27750, `ti-libexif` #27745. Merged this session:
-#27742 (libavif) and #27749 (gc). All five are open, non-draft, one
-commit with three files, mergeable, and wait on human approvals at the
-heads below. The watch loop and the extreview watcher are running.
+Four integration containers running (MAX_PRS=7):
+`ti-protobuf-c` #27748, `ti-json-c` #27747, `ti-taglib` #27750,
+`ti-libexif` #27745. Merged this session: #27742 (libavif), #27749 (gc)
+and #27746 (oqs-provider). All four are open, non-draft, one commit with
+three files, mergeable, and wait on human approvals. The watch loop
+(`WATCH.txt` now lists the four) and the extreview watcher are running.
 
 | PR | package | head | bot | humans on head |
 |---|---|---|---|---|
-| 27745 | libexif | `5816b3cc2f` | approved | 0 |
-| 27746 | oqs-provider | `2519b9a1` | approved (see below) | 0 |
-| 27747 | json-c | `4b2cd8b3` | approved | 0 |
+| 27745 | libexif | `583afc0d7` (rebased) | re-review pending | 0 |
+| 27747 | json-c | `ec190a383` (rebased) | re-review pending | 0 |
 | 27748 | protobuf-c | `100b1deb` | approved | 1 (ricardobranco777) |
 | 27750 | taglib | `bbd1550c` | approved | 1 (ricardobranco777) |
 
-The AI reviewer skipped `2519b9a1` after the 12:22 force-push; it was
-requested again at 17:50 and approved the head at 17:58. A bot approval
-of an old head does not carry, so a skipped head needs the explicit
-re-request before the PR can go ready.
+Two things bit the fleet late on 2026-12-29:
+
+- **Workflow-scope wall.** json-c and libexif conflicted with master
+  (the schedule file), the worker resolved both, and the force-push was
+  rejected because master's `8d43dfd4f3` (14:03) changed
+  `.github/workflows/check-file-size.yaml`; the public_repo token cannot
+  push a workflow change. The host token was injected into
+  `te_github_token` and the containers were restarted. The rebased heads
+  were pushed (`ec190a383`, `583afc0d7`) and their final VR reruns are
+  running at those heads.
+- **Watcher list.** `data-integration/WATCH.txt` held only `libavif`
+  (merged), so nothing was being re-armed. It now lists the four open
+  packages and the watcher was restarted.
+
+The AI reviewer skipped oqs-provider's `2519b9a1` after a force-push;
+re-requesting it via `requested_reviewers` got the approval. Expect the
+same for the two rebased heads.
 
 Merged/open state differs often; verify with `host/status.sh --mode
 integration` (columns now: package, outcome, done, age, stage, pr,

@@ -2,4 +2,7 @@
 # approvals. One package per line; the PR number is read from its state.
 # Add "template" for the base PR: it may change shared code and keep two
 # commits.
-libavif template
+libexif
+json-c
+protobuf-c
+taglib

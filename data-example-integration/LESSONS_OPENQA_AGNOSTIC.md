@@ -556,3 +556,32 @@ For whoever maintains the orchestrator (not osado test rules):
   `success`. Judge CI from the check-runs (the `fail` bucket), not the
   combined commit status. Every head on 2026-12-29 evening showed
   `pending` with zero failing check-runs.
+
+## The workflow scope wall (2026-12-29, late)
+
+- A rebase onto a master that changed a file under `.github/workflows/`
+  cannot be pushed with a `public_repo` token. The push range from the
+  old branch tip to the rebased head contains that workflow change, and
+  GitHub rejects it: "refusing to allow a Personal Access Token to create
+  or update workflow `.github/workflows/check-file-size.yaml` without
+  `workflow` scope". It is not a test defect and no conflict resolution
+  avoids it, because a correct rebase must take the current master tree.
+  Evidence: json-c #27747 and libexif #27745 both resolved their schedule
+  conflict at 19:25 and then died at 19:27 and 19:29 on master's
+  `8d43dfd4f3` ("ci: set default-deny permissions on all GitHub Actions
+  workflows", 14:03).
+- Fix: run the containers with a token that has `workflow` scope. The
+  owner's host token has `gist, read:org, repo, user, workflow`; put it
+  in the file `GITHUB_TOKEN_FILE` points to, recreate `te_github_token`,
+  and restart the containers. The container's own publish then succeeds
+  (json-c published `ec190a3834` at 19:44 with rc=0). A one-off owner
+  push with that token also works, but is easy to forget.
+- A one-off host-side branch repair does not rerun the final VR: the
+  drive steps are recorded, so `once("vr_final")` skips. Stop the
+  container, drop `vr_final`, `external_review` and `ready` from
+  `steps_done`, clear `ext_round`, start it again. It then publishes,
+  reruns VR at the new head, and runs a fresh external review.
+- `data-integration/WATCH.txt` must list every open PR. It listed only
+  `libavif` (merged), so the watcher did nothing while json-c and libexif
+  died as `error`. The watcher reads the file once at startup; edit it,
+  then restart the watcher (`host/integration.sh watch`).
