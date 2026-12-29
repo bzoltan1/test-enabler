@@ -473,6 +473,13 @@ verification runs, or osado files the PR already touches. Do not ask for
 work outside the PR (another package or repository, new files, repository
 or CI settings); if that is the only fix, say it in the summary instead.
 
+The verification table is the evidence for the runs. Do not require job
+ids or durations anywhere else: they change on every rerun, so the prose,
+the module comment, the commit message and the report may say "measured
+from the verification table". A mismatch between what the table shows and
+what the code does is a finding; a number that moved because the plan ran
+again is not.
+
 Verdict "approve" only when there is nothing to correct, then
 "findings" is empty. Otherwise "changes_requested" with every finding,
 nits included. Reply with one JSON object:

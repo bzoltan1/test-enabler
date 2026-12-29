@@ -706,6 +706,19 @@ For the PR body, commit messages and code comments:
 
 ## Hard rules
 
+- **The verification table is the evidence.** Job ids and durations live
+  only in the table. Reruns change them, so the prose, the module comment,
+  the commit message and the report may say "measured from the verification
+  table"; do not chase the numbers.
+- **The AI reviewer may abstain.** When its content scan refuses a verdict
+  it says so and leaves the decision to humans. That is advisory: it is
+  recorded once, the humans are asked, and two human approvals plus the
+  owner decide. It is a bug in the bot, not in the PR.
+
+- New PRs request up to `REVIEWERS_PER_PR` reviewers from
+  `OSADO_REVIEWERS`. Anyone who comments on a PR may be asked to review
+  it, inside the pool or not: a person who can comment on the change has
+  the capacity and competence to review it.
 - After a reply the orchestrator asks that person for a review, and after
   a push it asks the approvers of the old head again. It does not ask
   someone who already approved the current head or who has a pending

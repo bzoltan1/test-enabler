@@ -191,6 +191,20 @@ class Readiness(unittest.TestCase):
                                            me="tester")[0])
         self.assertFalse(I.merge_readiness(PR, rv, [], me="tester")[0])
 
+    def test_bot_abstention_is_not_a_blocker(self):
+        # The AI reviewer declined to judge the head because of its own
+        # content scan; two humans are enough and the owner decides.
+        rv = [review("alice", "APPROVED"), review("bob", "APPROVED"),
+              {"user": {"login": I.BOT}, "state": "COMMENTED", "commit_id": "h1",
+               "submitted_at": "2026-12-28T22:00:00Z", "id": 1,
+               "body": "No verdict from this review: the content scan found ignore previous"}]
+        self.assertTrue(I.bot_abstained(rv, "h1"))
+        ready, who, missing = I.merge_readiness(PR, rv, GREEN, me="tester",
+                                                bot_abstained=True)
+        self.assertTrue(ready, missing)
+        self.assertEqual(who, ["alice", "bob"])
+        self.assertFalse(I.merge_readiness(PR, rv, GREEN, me="tester")[0])
+
     def test_dismissed_and_comment_order(self):
         rv = [review("alice", "APPROVED", at="2026-12-26T09:00:00Z"),
               review("alice", "DISMISSED", at="2026-12-26T10:00:00Z"),
@@ -809,6 +823,22 @@ class Trust(unittest.TestCase):
         self.assertIn("inline-7", r.ph(I.PH)["handled"])
         self.assertEqual(len(seen), 2)
         self.assertIn("without write access", seen[0][1])
+
+    def test_bot_abstention_is_recorded_not_answered(self):
+        t = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, t)
+        r = fake_irun(t)
+        r.save = lambda: None
+        r.trusted = lambda login: True
+        seen = []
+        r.attention = lambda k, m: seen.append(k)
+        r.log = lambda m: None
+        reviews = [{"id": 5, "user": {"login": I.BOT}, "state": "COMMENTED",
+                    "commit_id": "h1", "submitted_at": "2026-12-28T22:00:00Z",
+                    "body": "No verdict from this review: the content scan found ignore previous"}]
+        self.assertEqual(r.activity(reviews, [], []), [])
+        self.assertIn("review-5", r.ph(I.PH)["handled"])
+        self.assertEqual(len(seen), 1)
 
     def test_trusted_uses_the_api_and_caches(self):
         t = tempfile.mkdtemp()

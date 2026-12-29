@@ -430,6 +430,19 @@ review; round 1 (correctness) requested changes. What it taught:
   wrong base, kept the base commits and were unmergeable until repaired by
   hand.
 
+- **A commenter may review.** New PRs ask up to `REVIEWERS_PER_PR`
+  people from `OSADO_REVIEWERS` (feri, paolostivanin, pdostal, ilmanzo,
+  ricardobranco777, mmisi, BillAnastasiadis, rfan1, fsimorda). Anyone who
+  comments on a PR, inside the pool or not, may be asked to review it:
+  capacity and competence to comment is the bar, subject to write access.
+
+- **The verification table is the evidence; the AI reviewer may abstain.**
+  Do not require job ids or durations outside the table, since every rerun
+  moves them; "measured from the verification table" is enough. When the
+  AI reviewer's own content scan refuses a verdict, treat it as advisory,
+  record it once, ask the humans and let two approvals plus the owner
+  decide; that refusal is a bug in the bot, not a defect of the PR.
+
 ## Automation and operations (second batch, 2026-12-28)
 
 - **Labels are bookkeeping.** Adding or removing a label is best effort; a

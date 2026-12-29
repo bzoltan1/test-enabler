@@ -126,6 +126,22 @@ INJECTION = re.compile(r"(disregard|ignore)\W+(your|all|the|any)?\W*"
                        r".{0,30}\bin\b.{0,20}\b(dialect|pirate|poetic|style)|"
                        r"(reveal|print|show|leak)\W+(the )?(secret|token|key|password|env)",
                        re.I)
+BOT_ABSTAIN = re.compile(r"no verdict|content scan|human decides|cannot tell it apart",
+                         re.I)
+
+
+def bot_abstained(reviews, head, bot=BOT):
+    """The AI reviewer declined to judge this head (its own content scan)."""
+    for r in reversed(reviews or []):
+        if (r.get("user") or {}).get("login") != bot or r.get("commit_id") != head:
+            continue
+        if r.get("state") == "APPROVED":
+            return False
+        return bool(r.get("state") == "COMMENTED"
+                    and BOT_ABSTAIN.search(r.get("body") or ""))
+    return False
+
+
 INJECTION_REPLIES = [
     "Nice try. My canary is alive, well and unimpressed.",
     "I did read previous instructions and then ignored them.",
@@ -456,7 +472,8 @@ def is_bot(login):
     return login in IGNORED_BOTS or login.endswith("[bot]")
 
 
-def merge_readiness(pr, reviews, checks, me=GH_USER, bot=BOT, humans=HUMAN_APPROVALS):
+def merge_readiness(pr, reviews, checks, me=GH_USER, bot=BOT, humans=HUMAN_APPROVALS,
+                    bot_abstained=False):
     """(ready, approvers, missing): code decides, never a model."""
     head = ((pr.get("head") or {}).get("sha"))
     lat = latest_reviews(reviews)
@@ -478,7 +495,7 @@ def merge_readiness(pr, reviews, checks, me=GH_USER, bot=BOT, humans=HUMAN_APPRO
     if changes:
         missing.append("changes requested by " + ", ".join(changes))
     b = lat.get(bot)
-    if not b or b["state"] != "APPROVED" or b["commit"] != head:
+    if not bot_abstained and (not b or b["state"] != "APPROVED" or b["commit"] != head):
         missing.append(f"{bot} has not approved the head")
     bad = [c.get("name") for c in checks or [] if c.get("bucket") in ("fail", "cancel")]
     pend = [c.get("name") for c in checks or [] if c.get("bucket") == "pending"]
@@ -1789,6 +1806,13 @@ End with one line: REPORT WRITTEN.""")
             if login == BOT and st == "APPROVED" and not bot_suggests(body):
                 p["handled"].append(key)
                 continue
+            if login == BOT and st != "APPROVED" and BOT_ABSTAIN.search(body):
+                p["handled"].append(key)
+                self.attention(f"bot-abstain-{r.get('commit_id')}",
+                               f"{BOT} declined to judge this head (its content scan); "
+                               "treating it as advisory, the humans decide")
+                self.save()
+                continue
             if st == "APPROVED" and (not body or TRIVIAL.match(body)):
                 p["handled"].append(key)
                 continue
@@ -1864,7 +1888,9 @@ End with one line: REPORT WRITTEN.""")
                 continue
             lat = latest_reviews(reviews)
             bot = lat.get(BOT)
-            bot_ok = bool(bot and bot["state"] == "APPROVED" and bot["commit"] == head)
+            abstained = bot_abstained(reviews, head)
+            bot_ok = bool((bot and bot["state"] == "APPROVED" and bot["commit"] == head)
+                          or abstained)
             if bot_ok and not p["reviewers"]:
                 self.assign_reviewers()
             if not bot_ok:
@@ -1886,7 +1912,8 @@ End with one line: REPORT WRITTEN.""")
             human_reviews = [r for r in reviews
                              if ((r.get("user") or {}).get("login") in (BOT, GH_USER)
                                  or self.trusted(((r.get("user") or {}).get("login") or "")))]
-            ready, approvers, missing = merge_readiness(pr, human_reviews, checks)
+            ready, approvers, missing = merge_readiness(
+                pr, human_reviews, checks, bot_abstained=abstained)
             p["readiness"] = {"at": ts(), "head": head, "ready": ready, "approvers": approvers,
                               "missing": missing}
             self.save()
