@@ -6,7 +6,8 @@ Everything uncommitted on the owner's machine. Repo:
 `integration_review/`). GitHub token file: `~/gh_classic_token`
 (public_repo only). Local skills: `~/.config/opencode/skills/`.
 Image: `localhost/test-enabler:latest` (`b66c281fe891`, rebuilt late on 2026-12-29).
-Tests: `python3 -m unittest discover -s tests` -> 177 pass.
+Tests: `python3 -m unittest discover -s tests` -> 179 pass in the working
+tree (HEAD plus the uncommitted `tests/test_integration.py` changes).
 
 ## Where things stand right now
 
