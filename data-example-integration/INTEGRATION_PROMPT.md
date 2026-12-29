@@ -490,16 +490,11 @@ PR, drop the caveat when there is none:
 ```
 Depends on #<base PR>.
 
-The `<name>-tests` subpackage carries the upstream test suite. This runs
-it against the installed <library/tools> on Tumbleweed, so a regression
-in our build is caught in openQA and not only upstream.
+Runs the `<name>-tests` runner, which tests the installed <library/tools>
+with the upstream <name> suite. N cases. Scheduled in `<suite>`.
 
-The module installs `<name>-tests` and runs `<runner>`, which executes
-the upstream <what> cases. Scheduled in `<suite>` <why, in one clause>.
-
-<Optional: one line for a skip and its reason, a module that fails for a
-known unrelated reason, or an architecture that was not verified and
-why.>
+<Optional one line: a skip and why, a module that fails for a known
+unrelated reason, or an architecture that was not run and why.>
 
 ### Verification runs
 <!-- VR:BEGIN -->
@@ -508,14 +503,17 @@ why.>
 
 Rules for the body:
 
-- Prose about 12 lines, one screen. The table adds the rows and is
-  mandatory: `lint_pr_body` refuses a body without the markers.
+- One short paragraph, at most about three sentences and 60 words, then
+  the optional one-line footnote. `lint_pr_body` rejects a longer body, an
+  extra heading, bold, a list, and any sentence over 25 words.
+- Say what runs, where, the case count, and only the caveats a reviewer
+  cannot see. No motivation essay and no rationale the diff already shows.
 - Do not repeat the table in prose. No job links, no execution times,
   no rows of your own; `lint_pr_body` refuses them outside the markers.
-- The first paragraph is the motivation: what upstream ships and why
-  running it in openQA matters.
 - Plain English. No em or en dashes, no bold, no emojis, no "This PR",
-  no AI wording. No `PLACEHOLDER`.
+  no AI wording ("in order to", "it is worth", "note that", "additionally",
+  "moreover", "ensure", "robust", "comprehensive", "leverage"). No
+  `PLACEHOLDER`.
 - Do not mention SLE, bug sensitivity, the candidate list or the series.
 - Never address or steer a reviewer bot.
 - `- Related ticket:` only with a real progress.opensuse.org ticket.
@@ -703,6 +701,8 @@ For the PR body, commit messages and code comments:
   template. No AI wording. No "this PR/commit". No history.
 - Reread before you finish a step and remove anything that reads like
   generated prose.
+- Run the `humanizer` skill over the body, commit message and any prose
+  and cut what it flags.
 
 ## Hard rules
 

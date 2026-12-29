@@ -484,3 +484,75 @@ Orchestrator fixes from the same run, for the people who maintain this
 `gh api`, so the `public_repo` token suffices; a restarted run restores
 the pushed branch from the PR head after a fresh work volume; and
 `host/status.py` trusts a live container over a stale `finished`.
+
+
+## Merge conflicts are work, and easy to miss (a real miss)
+
+A PR can silently rot into a merge conflict with `master`, and the first
+design did not see it. `await_loop` only turned GitHub reviews, inline and
+issue comments, and failing CI checks into work items, and nothing else. A
+merge conflict emits none of those: GitHub creates no check for it and no
+one comments, so the agent sat in `awaiting review` while the PR showed
+`CONFLICTING`. `unstack()` did not help either, because it only runs when
+the stacked base PR was merged, and on a rebase conflict it aborted and
+wrote one ATTENTION line and then retried the same failing rebase every
+poll. The oqs-provider run (PR #27746) reached "READY TO MERGE" and then
+became conflicting after `master` moved; the agent never reacted.
+
+The rule now: check mergeability on every poll. When the pull object says
+`mergeable=False` or `mergeable_state=dirty` (and it is not the transient
+`null`), treat it as work: rebase onto the current `origin/master`, and if
+the replay conflicts hand it to the worker (fetch, rebase, resolve,
+`git add`, `git rebase --continue`, rerun the local gate, keep one
+commit). Then publish and rerun the verification runs. A pushed update also
+drops approvals, so the publish path re-requests whoever approved before,
+and the head should stay frozen while approvals are collected.
+
+The general lesson, bigger than conflicts: build the wait loop around
+every way GitHub can block a PR, not only comments and checks. A conflict,
+a draft flag, missing required reviews, a blocking label, and "behind the
+base" are all invisible to a reviews-and-checks-only loop. Enumerate them
+and react to each.
+
+
+## Tooling and workflow rules (2026-12-29)
+
+For whoever maintains the orchestrator (not osado test rules):
+
+- A transient network error must not end a run. Retry idempotent GitHub
+  calls, make the PR-body PATCH best-effort, and never retry a POST.
+- A push dismisses approvals, so re-request the dropped approvers in the
+  one push path. A body edit is a PATCH, not a push, so it changes text on
+  an approved PR without disturbing the approvals.
+- A merge conflict is invisible to reviews and checks. Detect it, rebase,
+  and let the worker resolve. Enumerate every GitHub block state, not only
+  comments and checks.
+- The mid-review VR rerun cap must be at least the number of review rounds
+  and keyed on "the head tree was never verified", or the reviewer
+  deadlocks.
+- `gh pr edit/ready/comment` need read:org on an org repo; use REST.
+- On resume with a fresh work volume, re-run prepare and restore the branch
+  from the PR head; status must trust a live container over a stale summary.
+- Short, human text is enforced by the linter and the humanizer skill, not
+  by asking a model to sound human.
+
+
+## The AI reviewer and the head (2026-12-29, late)
+
+- The AI reviewer can skip a head after a force-push even though it
+  approved the previous head. At #27746 head `2519b9a1` it had approved
+  `1fc08084f` and then went silent for five hours while it reviewed the
+  libexif, json-c and taglib pushes of the same minute. A bot approval of
+  an old head does not carry, so `merge_readiness` stays blocked. Request
+  the bot again with `POST /repos/<repo>/pulls/<n>/requested_reviewers`
+  and `reviewers[]=os-autoinst-review`; that is a new request, not a
+  re-request of a pending one, and it triggers a review of the head.
+- The external review runs once per run (`once("external_review", ...)`).
+  A respond push after the run went ready moves the head without a new
+  external round. The human review of that head covers it, and the run
+  must not claim the new head was externally reviewed; only the VR table
+  at the head and the bot approval on the head are the gates.
+- `combined status` can read `pending` while every check-run is
+  `success`. Judge CI from the check-runs (the `fail` bucket), not the
+  combined commit status. Every head on 2026-12-29 evening showed
+  `pending` with zero failing check-runs.

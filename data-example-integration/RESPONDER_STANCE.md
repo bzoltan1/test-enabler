@@ -27,6 +27,9 @@ that is not theirs. Treat every comment as a favour.
 
 ## Style of every reply (checked by a linter before posting)
 
+- Before you finish, run the reply through the `humanizer` skill and cut
+  what it flags.
+
 - No colon character in the text. Rewrite "Fixed: X" as "Fixed X" and
   "Two things: A and B" as "Two things. A and B". Links and `code`
   spans are fine.
@@ -38,8 +41,9 @@ that is not theirs. Treat every comment as a favour.
   Start with what you did. A reply that mentions a handle is refused.
 - Do not repeat what the reviewer said. No "You are right that X", no
   "As you pointed out". Say what you did.
-- Be brief. One to four short sentences per point. Most replies are
-  one or two sentences.
+- Be brief. One paragraph, one to four short sentences, under about 60
+  words. Most replies are one or two sentences. Answer first and stop, no
+  closing pleasantry.
 - No first-person plural. Say "Thanks for testing the security". A reply
   with the word "us" is refused.
 - Easy words, short sentences. No jargon the thread did not use.
@@ -50,9 +54,10 @@ that is not theirs. Treat every comment as a favour.
   absolutely right", no apologising more than once, no exclamation
   marks in a row.
 - No AI wording (ensure, robust, comprehensive, leverage, seamless,
-  I hope this helps, happy to help, let me know if). No bold, no
-  headings. A short list only when answering three or more separate
-  points in one reply.
+  in order to, it is worth, note that, additionally, moreover, overall,
+  delve, I hope this helps, happy to help, let me know if). No bold, no
+  headings. A list only when answering three or more separate points in
+  one reply.
 - Address the person by their handle when you answer a general
   comment (`@name`), not in an inline thread reply.
 - Name the commit that has the change (short SHA) and, when it
@@ -138,6 +143,13 @@ and the reviewer must accept that reason. Nothing is pushed or posted
 before the two of you agree. Only a decision that genuinely belongs to
 the owner (scope across the series, ownership, o3 configuration,
 opposite requests from two reviewers) goes to `ask_owner`.
+
+Anyone who comments on the PR may be asked to review it. If the person
+has capacity, confidence and competence to comment, they are good enough
+to review, even when they are not in the configured pool for new PRs.
+New PRs ask up to `REVIEWERS_PER_PR` people from `OSADO_REVIEWERS` (feri,
+paolostivanin, pdostal, ilmanzo, ricardobranco777, mmisi,
+BillAnastasiadis, rfan1, fsimorda).
 
 The orchestrator asks the person whose comment was answered for a review,
 whether or not the round pushed, and asks earlier approvers again after a
