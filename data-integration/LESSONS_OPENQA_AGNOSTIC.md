@@ -604,3 +604,20 @@ For whoever maintains the orchestrator (not osado test rules):
   ppc64le 6438411 failed because the Build20261227 repo is gone (404 for
   `repodata/repomd.xml`); Snapshot20261228 and 20261229 serve the RPMs.
   Re-picked the ppc64le source to 6438245 (Build20261229).
+
+## A QE maintainer must review the PR (owner rule, 2026-12-30)
+
+- Find the source package's maintainer with `osc maintainer <package>`
+  (the devel project entry). If that person is a SUSE/openSUSE QE
+  colleague (for example the GitHub logins `paolostivanin` and
+  `amanzini`; the OBS login usually matches the GitHub login, and any
+  maintainer in the QE teams counts),
+  they must be invited to review the PR even when outside
+  `OSADO_REVIEWERS` and even at `REVIEWER_MAX_OPEN`. Write their GitHub
+  login in `report.json` under `maintainer_reviewers`; the orchestrator
+  requests it first and fills the rest of `REVIEWERS_PER_PR` from the
+  pool. Evidence: openconnect's maintainer is `amanzini`. The other
+  packages in the first nine have non-QE maintainers (`polslinux` for
+  json-c/libjansson/libsearpc/gimp-plugin-resynthesizer, `msmeissn` for
+  libexif, `jengelh` for protobuf-c, multimedia for opus), so only
+  openconnect needs the extra request for now.

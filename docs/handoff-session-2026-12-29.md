@@ -8,8 +8,8 @@ token, scopes `gist, read:org, repo, user, workflow`); the limited
 `~/gh_classic_token` (public_repo only) still exists but is no longer
 used. It was injected late on 2026-12-29 after the workflow-scope wall
 (below). Local skills: `~/.config/opencode/skills/`.
-Image: `localhost/test-enabler:latest` (`f8b385ce0244`, rebuilt early on 2026-12-30).
-Tests: `python3 -m unittest discover -s tests` -> 181 pass in the working
+Image: `localhost/test-enabler:latest` (`76c716bd1eb4`, rebuilt early on 2026-12-30).
+Tests: `python3 -m unittest discover -s tests` -> 183 pass in the working
 tree (HEAD plus the uncommitted `tests/test_integration.py` changes).
 
 ## Where things stand right now
@@ -85,6 +85,24 @@ i586 never cloned. PR #27779 is a draft, one commit, three files,
 The AI reviewer skipped oqs-provider's `2519b9a1` after a force-push;
 re-requesting it via `requested_reviewers` got the approval. Expect the
 same for the two rebased heads.
+
+## A QE maintainer must review the PR (owner rule, 2026-12-30)
+
+If the source package's maintainer is a SUSE/openSUSE QE colleague
+(for example the GitHub logins `paolostivanin` and `amanzini`, and any QE maintainer), that person must be invited to review the PR even when
+outside `OSADO_REVIEWERS` and at `REVIEWER_MAX_OPEN`. The worker finds
+the maintainers with `osc maintainer <package>` and writes the QE ones'
+GitHub logins in `report.json` under `maintainer_reviewers`;
+`assign_reviewers` requests them first and fills the rest of
+`REVIEWERS_PER_PR` from the pool.
+
+In the first nine, openconnect is the only match: its maintainer is
+`amanzini` (Andrea Manzini). But `amanzini` has only **read** access to
+os-autoinst/os-autoinst-distri-opensuse, and GitHub refuses a formal
+review request to a non-write collaborator (HTTP 422). The maintainer
+was invited with a PR comment on #27780 instead. To make the formal
+request work (and the approval count), the owner has to grant `amanzini`
+write access on the repo; that is an owner decision.
 
 Merged/open state differs often; verify with `host/status.sh --mode
 integration` (columns now: package, outcome, done, age, stage, pr,

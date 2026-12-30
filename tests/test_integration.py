@@ -358,6 +358,49 @@ class CloneRetry(unittest.TestCase):
         self.assertEqual(len(self.sleeps), I.CLONE_RETRIES)
 
 
+class MaintainerReviewer(unittest.TestCase):
+    """A QE maintainer in report.maintainer_reviewers is always requested."""
+
+    def setUp(self):
+        self.t = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.t)
+        self.r = fake_irun(self.t)
+        self.r.save = lambda: None
+        self.old = (I.REVIEWERS, I.REVIEWERS_PER_PR, I.REVIEWER_MAX_OPEN,
+                    I.HUMAN_APPROVALS, I.SHARED)
+        I.SHARED = self.t
+        I.REVIEWERS = ["a", "b", "c", "d"]
+        I.REVIEWERS_PER_PR = 3
+        I.REVIEWER_MAX_OPEN = 2
+        I.HUMAN_APPROVALS = 2
+        self.addCleanup(self._restore)
+
+    def _restore(self):
+        (I.REVIEWERS, I.REVIEWERS_PER_PR, I.REVIEWER_MAX_OPEN,
+         I.HUMAN_APPROVALS, I.SHARED) = self.old
+
+    def test_maintainer_is_requested_even_when_outside_the_pool(self):
+        self.r.ph(I.PH)["pr"] = {"number": 7, "url": "x"}
+        self.r.report = lambda: {"maintainer_reviewers": ["amanzini"]}
+        asked = []
+        self.r.pr_reviewers = lambda n, logins: asked.append(list(logins)) or list(logins)
+        pick = self.r.assign_reviewers()
+        self.assertEqual(pick[0], "amanzini")
+        self.assertEqual(len(pick), I.REVIEWERS_PER_PR)
+        self.assertNotIn("amanzini", pick[1:])
+        self.assertIn("amanzini", asked[0])
+
+    def test_maintainer_is_added_to_an_existing_pick(self):
+        self.r.ph(I.PH)["reviewers"] = ["a", "b"]
+        self.r.ph(I.PH)["pr"] = {"number": 7, "url": "x"}
+        self.r.report = lambda: {"maintainer_reviewers": ["amanzini"]}
+        asked = []
+        self.r.pr_reviewers = lambda n, logins: asked.append(list(logins)) or list(logins)
+        pick = self.r.assign_reviewers()
+        self.assertEqual(pick, ["a", "b"])
+        self.assertEqual(asked, [["amanzini"]])
+
+
 def fake_irun(tmp, pkg="libfoo"):
     r = I.IRun.__new__(I.IRun)
     r.pkg, r.rdir, r.wdir = pkg, f"{tmp}/results/{pkg}", f"{tmp}/work/{pkg}"

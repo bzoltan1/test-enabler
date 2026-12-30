@@ -672,6 +672,7 @@ Write `/results/<package>/osado/report.json`:
  "local_checks": [{"command": "...", "log": "...", "rc": 0}],
  "pushback": [{"concern": "...", "evidence": "...", "answer": "..."}],
  "evidence_files": [],
+ "maintainer_reviewers": [],
  "notes": ""}
 ```
 
@@ -715,6 +716,14 @@ For the PR body, commit messages and code comments:
   recorded once, the humans are asked, and two human approvals plus the
   owner decide. It is a bug in the bot, not in the PR.
 
+- **A QE maintainer must review.** If the source package's maintainer is a
+  SUSE/openSUSE QE colleague (for example the GitHub logins `paolostivanin`
+  and `amanzini`; the OBS login usually matches the GitHub login, and any
+  maintainer in the QE teams counts), that
+  person must be invited to review this PR even when outside
+  `OSADO_REVIEWERS` and even at `REVIEWER_MAX_OPEN`. Find the maintainers
+  with `osc maintainer <package>` (the devel project entry) and write the
+  QE ones' GitHub logins in `report.json` under `maintainer_reviewers`.
 - New PRs request up to `REVIEWERS_PER_PR` reviewers from
   `OSADO_REVIEWERS`. Anyone who comments on a PR may be asked to review
   it, inside the pool or not: a person who can comment on the change has

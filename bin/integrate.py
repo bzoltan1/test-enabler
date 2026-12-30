@@ -1905,7 +1905,17 @@ End with one line: REPORT WRITTEN.""")
 
     def assign_reviewers(self, exclude=()):
         p = self.ph(PH)
-        if p["reviewers"] or not REVIEWERS:
+        # A QE maintainer of the source package must review the PR even when
+        # outside the normal pool and even at REVIEWER_MAX_OPEN. The worker
+        # writes their GitHub login(s) in report.json `maintainer_reviewers`.
+        must = list(dict.fromkeys(
+            x for x in (self.report().get("maintainer_reviewers") or [])
+            if x and x != GH_USER and x not in exclude))
+        if p["reviewers"]:
+            if must:
+                self.pr_reviewers(p["pr"]["number"], must)
+            return p["reviewers"]
+        if not REVIEWERS and not must:
             return p["reviewers"]
         path = f"{SHARED}/.osado-reviewers.json"
         with open(path + ".lock", "a") as lk:
@@ -1919,13 +1929,15 @@ End with one line: REPORT WRITTEN.""")
                 if pkg != self.pkg:
                     for x in logins:
                         load[x] = load.get(x, 0) + 1
-            pick = pick_reviewers(REVIEWERS, load, REVIEWERS_PER_PR, REVIEWER_MAX_OPEN,
-                                  self.pkg, exclude)
-            if len(pick) < min(HUMAN_APPROVALS, len(REVIEWERS)):
+            fill = max(REVIEWERS_PER_PR - len(must), 0)
+            pick = pick_reviewers(REVIEWERS, load, fill, REVIEWER_MAX_OPEN,
+                                  self.pkg, tuple(exclude) + tuple(must))
+            if not must and len(pick) < min(HUMAN_APPROVALS, len(REVIEWERS)):
                 fcntl.flock(lk, fcntl.LOCK_UN)
                 self.attention("reviewers-busy", "every reviewer is at REVIEWER_MAX_OPEN; "
                                "waiting for a free reviewer")
                 return []
+            pick = must + [x for x in pick if x not in must]
             reg[self.pkg] = pick
             tmp = path + ".tmp"
             json.dump(reg, open(tmp, "w"), indent=1)
