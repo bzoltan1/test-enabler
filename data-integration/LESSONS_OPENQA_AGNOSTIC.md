@@ -609,14 +609,15 @@ For whoever maintains the orchestrator (not osado test rules):
 
 - Find the source package's maintainer with `osc maintainer <package>`
   (the devel project entry). If that person is a SUSE/openSUSE QE
-  colleague (for example the GitHub logins `paolostivanin` and
-  `amanzini`; the OBS login usually matches the GitHub login, and any
-  maintainer in the QE teams counts),
-  they must be invited to review the PR even when outside
+  colleague (for example `paolostivanin` and `ilmanzo`; the OBS login
+  is not always the GitHub login, for example OBS `amanzini` is GitHub
+  `ilmanzo`, and any maintainer in the QE teams counts), they must be
+  invited to review the PR even when outside
   `OSADO_REVIEWERS` and even at `REVIEWER_MAX_OPEN`. Write their GitHub
   login in `report.json` under `maintainer_reviewers`; the orchestrator
   requests it first and fills the rest of `REVIEWERS_PER_PR` from the
-  pool. Evidence: openconnect's maintainer is `amanzini`. The other
+  pool. Evidence: openconnect's OBS maintainer `amanzini` is GitHub
+  `ilmanzo`, who has write access. The other
   packages in the first nine have non-QE maintainers (`polslinux` for
   json-c/libjansson/libsearpc/gimp-plugin-resynthesizer, `msmeissn` for
   libexif, `jengelh` for protobuf-c, multimedia for opus), so only

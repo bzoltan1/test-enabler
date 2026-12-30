@@ -717,10 +717,10 @@ For the PR body, commit messages and code comments:
   owner decide. It is a bug in the bot, not in the PR.
 
 - **A QE maintainer must review.** If the source package's maintainer is a
-  SUSE/openSUSE QE colleague (for example the GitHub logins `paolostivanin`
-  and `amanzini`; the OBS login usually matches the GitHub login, and any
-  maintainer in the QE teams counts), that
-  person must be invited to review this PR even when outside
+  SUSE/openSUSE QE colleague (for example `paolostivanin` and `ilmanzo`;
+  the OBS login is not always the GitHub login, for example OBS
+  `amanzini` is GitHub `ilmanzo`, and any maintainer in the QE teams
+  counts), that person must be invited to review this PR even when outside
   `OSADO_REVIEWERS` and even at `REVIEWER_MAX_OPEN`. Find the maintainers
   with `osc maintainer <package>` (the devel project entry) and write the
   QE ones' GitHub logins in `report.json` under `maintainer_reviewers`.
