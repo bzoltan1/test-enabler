@@ -14,12 +14,22 @@ tree (HEAD plus the uncommitted `tests/test_integration.py` changes).
 
 ## Where things stand right now
 
-Four integration containers running (MAX_PRS=7):
-`ti-protobuf-c` #27748, `ti-json-c` #27747, `ti-taglib` #27750,
-`ti-libexif` #27745. Merged this session: #27742 (libavif), #27749 (gc)
-and #27746 (oqs-provider). All four are open, non-draft, one commit with
-three files, mergeable, and wait on human approvals. The watch loop
-(`WATCH.txt` now lists the four) and the extreview watcher are running.
+Nine integration containers running (MAX_PRS=9, raised from 7 on
+2026-12-30):
+`ti-libexif` #27745, `ti-json-c` #27747, `ti-protobuf-c` #27748,
+`ti-taglib` #27750 (all awaiting human approvals), `ti-opus` #27779
+(re-running after the clone fix), `ti-openconnect-tests`, `ti-libbsd`,
+`ti-virt-what`, `ti-nbd` (the last four are in implement/VR, no PR yet).
+Merged this session: #27742 (libavif), #27749 (gc) and #27746
+(oqs-provider). The watch loop (`WATCH.txt` now lists all nine) and the
+extreview watcher are running.
+
+Raising to 9 oversubscribes the reviewers: 9 reviewers x
+`REVIEWER_MAX_OPEN=2` = 18 open-PR slots, and the four open PRs already
+carry 14 pending requests. Expect "every reviewer is at
+REVIEWER_MAX_OPEN" for the new PRs; the system itself has headroom
+(load 2.7 on 16 CPUs, 35 GiB RAM available, 238 GiB disk free) and the
+container CPU/memory caps are not enforced.
 
 | PR | package | head | bot | humans on head |
 |---|---|---|---|---|

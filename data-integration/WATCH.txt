@@ -7,3 +7,7 @@ json-c
 opus
 protobuf-c
 taglib
+openconnect-tests
+libbsd
+virt-what
+nbd
