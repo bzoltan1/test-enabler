@@ -646,7 +646,7 @@ class ExternalReview(unittest.TestCase):
             {"verdict": "approve", "findings": []}])
         rv = r.external_review_loop()
         self.assertEqual(rv["verdict"], "approve")
-        self.assertEqual(calls, ["fixext1", "publish", "confirm=True", "vr final-ext1"])
+        self.assertEqual(calls, ["fixext1", "publish", "confirm=True", "vr final-ext-final"])
 
     def test_minor_findings_end_after_polish(self):
         r, calls = self.loop([
@@ -654,7 +654,7 @@ class ExternalReview(unittest.TestCase):
                                                           {"severity": "nit"}]}])
         rv = r.external_review_loop()
         self.assertEqual(rv["verdict"], "changes_requested")
-        self.assertEqual(calls, ["polish-ext1", "publish", "vr final-ext1"])
+        self.assertEqual(calls, ["polish-ext1", "publish", "vr final-ext-final"])
 
 
 class Activity(unittest.TestCase):

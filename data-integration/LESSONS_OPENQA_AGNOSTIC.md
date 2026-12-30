@@ -622,3 +622,25 @@ For whoever maintains the orchestrator (not osado test rules):
   json-c/libjansson/libsearpc/gimp-plugin-resynthesizer, `msmeissn` for
   libexif, `jengelh` for protobuf-c, multimedia for opus), so only
   openconnect needs the extra request for now.
+
+## Freeze the VR during the external review (2026-12-30)
+
+- Rerunning the verification runs between external rounds is what kept
+  gimp-plugin-resynthesizer alive to the limit. Every fix moved the head,
+  the orchestrator reran the VR, the job outcomes changed (a row that was
+  failed became softfailed or vice versa), and the body footnote written
+  before the rerun was stale again. The reviewer called each stale
+  footnote a major (r1, r2, r3), and a major is what extends the loop; the
+  minors-only branch never fired. The run died as `limit_external_review`,
+  which is not the reviewer's fault and not a code defect.
+- The runs are now frozen during the external rounds. A blocker or major
+  fix publishes the new head and gets the internal confirm, but the VR and
+  the body table are not rerun. After the reviewer approves, or only
+  minors remain and are applied, `final_ext_vr()` runs the plan once at
+  the final head and regenerates the body. `refs.json` carries `vr_head`,
+  and the external prompt says the table describes the frozen runs and a
+  head moved by a fix is expected, so a stale job id or a moved timing is
+  not a finding.
+- The status stage `external review rN` is the internal `review_round`, not
+  the external round; read `ext_round` in `state.json` for that. Evidence:
+  gimp showed `r9` with `ext_round: 3`.

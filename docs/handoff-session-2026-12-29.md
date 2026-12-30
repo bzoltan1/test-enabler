@@ -8,7 +8,7 @@ token, scopes `gist, read:org, repo, user, workflow`); the limited
 `~/gh_classic_token` (public_repo only) still exists but is no longer
 used. It was injected late on 2026-12-29 after the workflow-scope wall
 (below). Local skills: `~/.config/opencode/skills/`.
-Image: `localhost/test-enabler:latest` (`413f7946eab5`, rebuilt early on 2026-12-30).
+Image: `localhost/test-enabler:latest` (`5141c6269dcc`, rebuilt early on 2026-12-30).
 Tests: `python3 -m unittest discover -s tests` -> 183 pass in the working
 tree (HEAD plus the uncommitted `tests/test_integration.py` changes).
 
@@ -81,6 +81,26 @@ At the time of writing: aarch64 6438410 passed; x86_64 DVD/agama
 6438408/6438409 running; ppc64le 6438411 red on the 404; MicroOS and
 i586 never cloned. PR #27779 is a draft, one commit, three files,
 `review_round: 0`.
+
+## External review: freeze the VR/body (owner decision, 2026-12-30)
+
+Rerunning VR between external rounds made gimp-plugin-resynthesizer hit
+`limit_external_review`: each fix moved the head, the VR reran, the job
+outcomes changed (fail vs softfail) and the body footnote went stale
+again, which the reviewer called a major in three consecutive rounds.
+
+Now the runs are frozen during the external rounds. A blocker/major fix
+publishes the new head and gets the internal confirm but does not rerun
+VR or refresh the body. `final_ext_vr()` runs the plan once at the final
+head after the reviewer approves (or after minors are applied), then the
+body is regenerated. `refs.json` carries `vr_head`; the external prompt
+says the table describes the frozen runs and a moved head is expected,
+so stale ids are not findings. `EXTERNAL_REVIEW_ROUNDS` stays 3.
+
+gimp (#27781) was stopped at `ext_round: 3`; its state was reset to
+`ext_round: 0` and the run re-armed on the new image so it finishes
+under the freeze rule. `external review r9` in status is the internal
+`review_round`, not the external round.
 
 The AI reviewer skipped oqs-provider's `2519b9a1` after a force-push;
 re-requesting it via `requested_reviewers` got the approval. Expect the

@@ -1793,11 +1793,26 @@ End with one line: REPORT WRITTEN.""")
         # Name the refs, with their commits: a bundle once called a stacked
         # base "master" and the reviewer concluded the PR was stale.
         json.dump({"head": self.git("rev-parse", "HEAD"),
+                   "vr_head": self.ph(PH).get("vr_head"),
                    "base_ref": self.base(),
                    "base": self.git("rev-parse", self.base()),
                    "master": self.git("rev-parse", "origin/master"),
                    "stacked_on": self.stacked()},
                   open(f"{d}/refs.json", "w"), indent=1)
+
+    def final_ext_vr(self):
+        """The external reviewer is happy: verify the final head once.
+
+        The runs are frozen during the external rounds so the table and the
+        body footnote do not go stale after every small fix; they are rerun
+        here, after approval, at the head that will go to humans.
+        """
+        p = self.ph(PH)
+        head = self.git("rev-parse", "HEAD")
+        if p.get("vr_head") != head or not (p.get("last_vr") or "").startswith("final"):
+            self.vr_until_green("final-ext-final", "after the external review")
+        else:
+            self.refresh_body()
 
     def external_review_loop(self):
         """Opus on the host reviews the agreed PR; findings go back to the worker."""
@@ -1844,6 +1859,7 @@ End with one line: REPORT WRITTEN.""")
             blocking = [f for f in finds if f.get("severity") in ("blocker", "major")]
             self.log(f"external review {n}: {rv.get('verdict')}, {len(finds)} findings")
             if not finds:
+                self.final_ext_vr()
                 return rv
             if not blocking:
                 # Only minor things and nits remain: apply them and finish.
@@ -1855,18 +1871,16 @@ The external reviewer approved the direction with minor findings and nits:
 {out}
 Apply them, or explain in report.json notes why one is wrong. Do not
 restructure. Run the local gate, amend the one commit, update pr_body.md
-and report.json, leave git status clean. Do not push. If you changed a
-committed file the orchestrator reruns the verification runs at the new
-head.
+and report.json, leave git status clean. Do not push. The verification runs stay frozen during this review and are rerun
+once after it, so keep the body wording independent of a single job
+result.
 End with one line: REPORT WRITTEN.""")
                 rep = self.get_report(PH, f"polish-ext{n}", "Apply the findings.")
                 if rep["outcome"] != "ready":
                     raise Stop(rep["outcome"], rep.get("reason", ""))
                 if self.git("rev-parse", "HEAD") != p.get("head"):
                     self.publish()
-                    self.vr_until_green(f"final-ext{n}", f"after external polish {n}")
-                else:
-                    self.refresh_body()
+                self.final_ext_vr()
                 return rv
             self.worker(PH, f"fixext{n}", new_session=True, message=self.header(
                 f"fix external review {n}") + f"""
@@ -1885,7 +1899,6 @@ End with one line: REPORT WRITTEN.""")
             if self.git("rev-parse", "HEAD") != p.get("head"):
                 self.publish()
                 self.review_loop_i(confirm=True)
-                self.vr_until_green(f"final-ext{n}", f"after external review {n}")
             else:
                 self.refresh_body()
 

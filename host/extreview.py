@@ -480,6 +480,13 @@ from the verification table". A mismatch between what the table shows and
 what the code does is a finding; a number that moved because the plan ran
 again is not.
 
+The verification runs are frozen during this review and rerun only after
+you approve. If refs.json shows vr_head older than head, the table and the
+body footnote describe those frozen runs, not the current head: do not
+report that as stale, and do not ask for a rerun. A code change that moves
+the head is expected and is re-verified after this review. Judge the code
+and the wording; a stale job id or a moved timing is not a finding.
+
 Verdict "approve" only when there is nothing to correct, then
 "findings" is empty. Otherwise "changes_requested" with every finding,
 nits included. Reply with one JSON object:
