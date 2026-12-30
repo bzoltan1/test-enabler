@@ -108,6 +108,22 @@ class Lints(unittest.TestCase):
         self.assertTrue(I.lint_commit(GOOD_COMMIT + "Signed-off-by: A <a@b>\n"))
         self.assertTrue(I.lint_commit("console/x: y.\n\nAssisted-by: x\n"))
 
+    def test_reply_tells_and_length(self):
+        self.assertTrue(I.lint_reply("This change is in `abc`."))        # 'this change'
+        self.assertTrue(I.lint_reply("Thanks. Done.\n\nAlso more."))      # two paragraphs
+        self.assertTrue(I.lint_reply("word " * 70 + "done."))             # too many words
+        self.assertEqual(I.lint_reply("Dropped it in `abc`. VR reruns at that head."), [])
+
+    def test_pr_body_tells_and_shape(self):
+        marks = "<!-- VR:BEGIN -->\n<!-- VR:END -->\n"
+        short = "Runs the upstream libfoo-tests against the installed library.\n\n### Verification runs\n"
+        self.assertEqual(I.lint_pr_body(short + marks), [])
+        self.assertTrue(I.lint_pr_body("This PR adds the test. " + short + marks))    # tell
+        self.assertTrue(I.lint_pr_body("word " * 30 + "end.\n\n### Verification runs\n" + marks))
+        self.assertTrue(I.lint_pr_body("## Notes\n\nRuns it.\n\n### Verification runs\n" + marks))
+        self.assertTrue(I.lint_pr_body("Runs **it**.\n\n### Verification runs\n" + marks))
+        self.assertTrue(I.lint_pr_body("A.\n\nB.\n\nC.\n\nD.\n\n### Verification runs\n" + marks))
+
     def test_pr_body(self):
         prose = ("Depends on #1.\n\nRuns the upstream libfoo-tests suite against the\n"
                  "installed library on Tumbleweed.\n\n### Verification runs\n")
@@ -298,6 +314,48 @@ class RunVr(unittest.TestCase):
         table = open(f"{r.pd}/vr_table.md").read()
         self.assertIn("module passed; job failed", table)
         self.assertIn("1m 2s", table)
+
+
+class CloneRetry(unittest.TestCase):
+    """A stalled clone helper must be retried, then kept as a blocked row."""
+
+    def setUp(self):
+        self.t = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.t)
+        self.r = fake_irun(self.t)
+        self.sleeps = []
+        self._sleep = I._gh_retry_sleep
+        I._gh_retry_sleep = self.sleeps.append
+        self.addCleanup(setattr, I, "_gh_retry_sleep", self._sleep)
+        self.entry = {"source_job": 6434578, "settings": {}, "id": "tw-i586"}
+
+    def test_clone_retries_a_timeout(self):
+        calls = []
+
+        class R:
+            stdout = "Created job #123: https://x/tests/123\n"
+            stderr = ""
+
+        def sh(argv, **k):
+            calls.append(k.get("timeout"))
+            if len(calls) == 1:
+                raise subprocess.TimeoutExpired(argv, k.get("timeout"))
+            return R()
+        self.r.sh = sh
+        ids, log = self.r.clone(self.entry, "https://github.com/o/r/pull/1")
+        self.assertEqual(ids, [123])
+        self.assertEqual(calls, [I.CLONE_TIMEOUT, I.CLONE_TIMEOUT])
+        self.assertEqual(self.sleeps, [0])              # retried once
+
+    def test_clone_gives_up_with_a_blocked_row(self):
+        def sh(argv, **k):
+            raise subprocess.TimeoutExpired(argv, k.get("timeout"))
+        self.r.sh = sh
+        ids, log = self.r.clone(self.entry, "https://github.com/o/r/pull/1")
+        self.assertEqual(ids, [])
+        self.assertIn("timed out", log)
+        self.assertIn("no --max-time", log)
+        self.assertEqual(len(self.sleeps), I.CLONE_RETRIES)
 
 
 def fake_irun(tmp, pkg="libfoo"):
@@ -594,7 +652,9 @@ class Respond(unittest.TestCase):
         r.git = lambda *a, **k: next(heads, "h2")
         calls = []
         payloads = []
-        r.api = lambda path, paginate=True: [review("alice", "APPROVED", commit="h1")]
+        r.api = lambda path, paginate=True: ({"requested_reviewers": []}
+                                             if path.endswith("/pulls/1") else
+                                             [review("alice", "APPROVED", commit="h1")])
 
         def fake_gh(*a, **k):
             calls.append(a)
@@ -1203,7 +1263,8 @@ class PrWrites(unittest.TestCase):
     def test_reviewers(self):
         self.r.pr_reviewers(5, ["alice", "bob"])
         self.assertEqual(self.payloads, [{"reviewers": ["alice", "bob"]}])
-        self.assertIn(f"repos/{I.UPSTREAM}/pulls/5/requested_reviewers", self.calls[0])
+        self.assertTrue(any(f"repos/{I.UPSTREAM}/pulls/5/requested_reviewers" in str(c)
+                            for c in self.calls))
 
     def test_comment_returns_id(self):
         self.assertEqual(self.r.pr_comment(5, "hi")["id"], 42)
@@ -1419,6 +1480,228 @@ class VrRerun(unittest.TestCase):
         self.assertFalse(I.should_rerun_vr(False, 0, True))   # reviewer did not ask
         self.assertFalse(I.should_rerun_vr(True, 5, True, cap=5))
         self.assertTrue(I.should_rerun_vr(True, 4, True, cap=5))
+
+
+class _W:
+    def __init__(self):
+        self.logs = []
+
+    def log(self, m):
+        self.logs.append(m)
+
+
+class GhRetry(unittest.TestCase):
+    """A transient GitHub network error must not kill a run (libexif, PR 27745)."""
+
+    def setUp(self):
+        self._orig = I._gh_retry_sleep
+        I._gh_retry_sleep = lambda i: None
+        self.addCleanup(lambda: setattr(I, "_gh_retry_sleep", self._orig))
+
+    def test_is_transient(self):
+        self.assertTrue(I.is_transient_error("read tcp 1.2.3.4:5->6.7.8.9:443: read: connection reset by peer"))
+        self.assertTrue(I.is_transient_error("502 Bad Gateway"))
+        self.assertFalse(I.is_transient_error("requires one of the following scopes: ['read:org']"))
+
+    def test_retries_transient_patch(self):
+        w = _W()
+        calls = []
+
+        def gh(*a, **k):
+            calls.append(a)
+            if len(calls) < 2:
+                raise RuntimeError("gh failed rc=1: read: connection reset by peer")
+            return '{"id": 1}'
+
+        w.gh = gh
+        self.assertEqual(I.IRun.api_write(w, "PATCH", "repos/o/r/pulls/1"), {"id": 1})
+        self.assertEqual(len(calls), 2)
+
+    def test_does_not_retry_post(self):
+        w = _W()
+        calls = []
+
+        def gh(*a, **k):
+            calls.append(a)
+            raise RuntimeError("gh failed rc=1: read: connection reset by peer")
+
+        w.gh = gh
+        with self.assertRaises(RuntimeError):
+            I.IRun.api_write(w, "POST", "repos/o/r/issues/1/comments", payload={"body": "x"})
+        self.assertEqual(len(calls), 1)
+
+    def test_no_retry_non_transient(self):
+        w = _W()
+        calls = []
+
+        def gh(*a, **k):
+            calls.append(a)
+            raise RuntimeError("gh failed rc=1: requires one of the following scopes: ['read:org']")
+
+        w.gh = gh
+        with self.assertRaises(RuntimeError):
+            I.IRun.api_write(w, "PATCH", "repos/o/r/pulls/1")
+        self.assertEqual(len(calls), 1)
+
+    def test_refresh_body_is_best_effort(self):
+        t = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, t)
+        r = fake_irun(t, "libexif")
+        r.ph(I.PH)["pr"] = {"number": 27745, "url": "https://github.com/o/r/pull/27745"}
+        r.render_body = lambda: "BODY"
+        logs = []
+        r.log = logs.append
+
+        def boom(*a, **k):
+            raise RuntimeError("gh failed rc=1: read: connection reset by peer")
+
+        r.pr_update = boom
+        r.refresh_body()                     # must not raise
+        with open(f"{r.pd}/pr_body.rendered.md") as f:
+            self.assertEqual(f.read(), "BODY")
+        self.assertTrue(any("body update failed" in m for m in logs))
+
+
+class Rerequest(unittest.TestCase):
+    """A push that moves the head drops approvals; re-request them."""
+
+    def _run(self, reviews):
+        t = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, t)
+        r = fake_irun(t)
+        r.api = lambda path, paginate=True: reviews if path.endswith("/reviews") else {}
+        return r
+
+    def test_approvers_who_once(self):
+        r = self._run([review("alice", "APPROVED", commit="h1"),
+                       review("bob", "DISMISSED", commit="h1"),
+                       review("carol", "CHANGES_REQUESTED", commit="h1"),
+                       review(I.BOT, "APPROVED", commit="h1"),
+                       review("dave", "COMMENTED", commit="h1")])
+        self.assertEqual(r.approvers_who_once(1), ["alice", "bob"])
+
+    def test_approvers_on_head(self):
+        r = self._run([review("alice", "APPROVED", commit="h2"),
+                       review("bob", "APPROVED", commit="h1"),
+                       review("carol", "APPROVED", commit="h2")])
+        self.assertEqual(r.approvers_on_head(1, "h2"), ["alice", "carol"])
+
+    def test_rerequest_dropped(self):
+        r = self._run([review("alice", "APPROVED", commit="h2"),
+                       review("bob", "APPROVED", commit="h1")])
+        calls = []
+        r.pr_reviewers = lambda n, logins: calls.append((n, sorted(logins))) or []
+        lost = r.rerequest_dropped_approvals(1, ["alice", "bob"], "h2")
+        self.assertEqual(lost, ["bob"])
+        self.assertEqual(calls, [(1, ["bob"])])
+
+    def test_pr_reviewers_skips_requested_and_self(self):
+        t = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, t)
+        r = fake_irun(t)
+        r.api = lambda path, paginate=True: {"requested_reviewers": [{"login": "alice"}]}
+        posted = []
+        r.api_write = lambda m, p, payload=None, check=True, retries=None: posted.append(payload) or {}
+        self.assertEqual(r.pr_reviewers(1, ["alice", "bob", I.GH_USER, "bob"]), ["bob"])
+        self.assertEqual(posted, [{"reviewers": ["bob"]}])
+        posted.clear()
+        self.assertEqual(r.pr_reviewers(1, ["alice"]), [])
+        self.assertEqual(posted, [])
+
+
+class Conflict(unittest.TestCase):
+    """A merge conflict emits no review or check; the loop must rebase and, on
+    a conflict, let the worker resolve it."""
+
+    def test_is_conflict(self):
+        self.assertTrue(I.is_conflict({"mergeable": False}))
+        self.assertTrue(I.is_conflict({"mergeable_state": "dirty"}))
+        self.assertFalse(I.is_conflict({"mergeable": None, "mergeable_state": "unknown"}))
+        self.assertFalse(I.is_conflict({"mergeable": True, "mergeable_state": "clean"}))
+
+    def _run(self):
+        t = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, t)
+        r = fake_irun(t)
+        r.git = lambda *a, **k: ""
+        r.msg_resolve_conflict = lambda ctx, cmd: "MSG"
+        return r
+
+    def test_clean_rebase_no_worker(self):
+        r = self._run()
+        gitcalls = []
+        r.git = lambda *a, **k: gitcalls.append(a) or ""
+        r.sh = lambda argv, **k: types.SimpleNamespace(returncode=0, stdout="")
+        workers = []
+        r.worker = lambda *a, **k: workers.append(a)
+        r.rebase_to_master("ctx", "step")
+        self.assertEqual(workers, [])
+        self.assertTrue(any("checkout" in c for c in gitcalls))
+
+    def test_conflict_worker_resolves(self):
+        r = self._run()
+        r.sh = lambda argv, **k: types.SimpleNamespace(
+            returncode=1 if ("rebase" in argv and "--abort" not in argv) else 0, stdout="")
+        workers = []
+        r.worker = lambda *a, **k: workers.append(a)
+        r.get_report = lambda *a, **k: {"outcome": "ready"}
+        r.rebase_to_master("ctx", "step")
+        self.assertEqual(len(workers), 1)
+
+    def test_conflict_worker_not_ready_stops(self):
+        r = self._run()
+        r.sh = lambda argv, **k: types.SimpleNamespace(returncode=1, stdout="")
+        r.worker = lambda *a, **k: None
+        r.get_report = lambda *a, **k: {"outcome": "blocked", "reason": "cannot"}
+        with self.assertRaises(I.Stop):
+            r.rebase_to_master("ctx", "step")
+
+
+class Reformat(unittest.TestCase):
+    """A one-off pass rewrites the PR body prose; a body PATCH keeps approvals."""
+
+    GOOD = ("Runs the libfoo-tests runner, which tests the installed library with the "
+            "upstream libfoo suite.\nScheduled in textmode_extra_tests_utils.\n\n"
+            "### Verification runs\n<!-- VR:BEGIN -->\n<!-- VR:END -->\n")
+
+    def _run(self):
+        t = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, t)
+        r = fake_irun(t)
+        r.ph(I.PH)["pr"] = {"number": 1, "url": "https://github.com/o/r/pull/1"}
+        r.header = lambda s: s
+        r.attention = lambda k, m: None
+        r.refreshed = []
+        r.refresh_body = lambda: r.refreshed.append(1)
+        return r
+
+    def _worker_writing(self, r, bodies):
+        calls = []
+
+        def worker(phase, step, msg, new_session=False):
+            calls.append(step)
+            body = bodies[min(len(calls), len(bodies)) - 1]
+            with open(f"{r.pd}/pr_body.md", "w") as f:
+                f.write(body)
+
+        r.worker = worker
+        return calls
+
+    def test_short_body_one_attempt(self):
+        r = self._run()
+        calls = self._worker_writing(r, [self.GOOD])
+        r.reformat_body()
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(r.refreshed, [1])
+
+    def test_retries_until_short(self):
+        r = self._run()
+        bad = ("This PR adds the test. This change is nice. " * 4 +
+               "\n\n### Verification runs\n<!-- VR:BEGIN -->\n<!-- VR:END -->\n")
+        calls = self._worker_writing(r, [bad, self.GOOD])
+        r.reformat_body()
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(r.refreshed, [1])
 
 
 if __name__ == "__main__":

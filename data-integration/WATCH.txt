@@ -4,5 +4,6 @@
 # commits.
 libexif
 json-c
+opus
 protobuf-c
 taglib

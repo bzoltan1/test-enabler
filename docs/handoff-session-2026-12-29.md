@@ -8,8 +8,8 @@ token, scopes `gist, read:org, repo, user, workflow`); the limited
 `~/gh_classic_token` (public_repo only) still exists but is no longer
 used. It was injected late on 2026-12-29 after the workflow-scope wall
 (below). Local skills: `~/.config/opencode/skills/`.
-Image: `localhost/test-enabler:latest` (`0e84ab4c65ce`, rebuilt late on 2026-12-29).
-Tests: `python3 -m unittest discover -s tests` -> 179 pass in the working
+Image: `localhost/test-enabler:latest` (`f8b385ce0244`, rebuilt early on 2026-12-30).
+Tests: `python3 -m unittest discover -s tests` -> 181 pass in the working
 tree (HEAD plus the uncommitted `tests/test_integration.py` changes).
 
 ## Where things stand right now
@@ -39,8 +39,34 @@ Two things bit the fleet late on 2026-12-29:
   were pushed (`ec190a383`, `583afc0d7`) and their final VR reruns are
   running at those heads.
 - **Watcher list.** `data-integration/WATCH.txt` held only `libavif`
-  (merged), so nothing was being re-armed. It now lists the four open
-  packages and the watcher was restarted.
+  (merged), so nothing was being re-armed. It now lists the open packages
+  (libexif, json-c, opus, protobuf-c, taglib) and the watcher was
+  restarted.
+
+## opus #27779 (2026-12-30): a clone stall, not a test failure
+
+The opus run died as `error` at 05:52 because the initial VR clone of the
+i586 source 6434578 hung. `openqa-clone-custom-git-refspec` calls `curl`
+without `--max-time`, so one stalled connection hung until the old 900 s
+process timeout; no job was created. It was not a server outage: four
+clones seconds earlier created 6438408-6438411, and both the GitHub and
+o3 endpoints answer in under a second now, from the host and a container.
+The ppc64le row was separately red: Build20261227's asset repo is gone
+(404 for `repodata/repomd.xml`), so `zypper in opus-tests` 404'd.
+
+Fixed and re-running:
+
+- `clone()` now uses `CLONE_TIMEOUT` (180 s) per attempt, retries
+  `CLONE_RETRIES` (1), and on a repeated timeout writes the entry with
+  `job=None` (a blocked row) instead of killing the run. Tests added.
+- Re-picked the ppc64le source to 6438245 (Build20261229, repo serves the
+  RPMs).
+- Image rebuilt; `opus` added to `WATCH.txt`; the watcher re-arms the run.
+
+At the time of writing: aarch64 6438410 passed; x86_64 DVD/agama
+6438408/6438409 running; ppc64le 6438411 red on the 404; MicroOS and
+i586 never cloned. PR #27779 is a draft, one commit, three files,
+`review_round: 0`.
 
 The AI reviewer skipped oqs-provider's `2519b9a1` after a force-push;
 re-requesting it via `requested_reviewers` got the approval. Expect the

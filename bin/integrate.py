@@ -78,7 +78,35 @@ VR_MAX_JOBS = int(E.get("VR_MAX_JOBS", 10))
 VR_LOOP_MAX = int(E.get("VR_LOOP_MAX", max(ROUNDS_MAX, 1)))
 BOT_WAIT_HOURS = float(E.get("BOT_WAIT_HOURS", 24))
 HUMAN_WAIT_DAYS = float(E.get("HUMAN_WAIT_DAYS", 4))
+# openqa-clone-custom-git-refspec calls curl without --max-time, so one
+# stalled connection hangs until the process timeout. Give each attempt a
+# short bound, retry a transient stall, and never let it kill the run.
+CLONE_TIMEOUT = int(E.get("CLONE_TIMEOUT", 180))
+CLONE_RETRIES = int(E.get("CLONE_RETRIES", 1))
 RESPOND_MAX = int(E.get("RESPOND_MAX", 15))
+# Transient GitHub/network failures must not kill a run (a single connection
+# reset stopped libexif, PR 27745). Reads and idempotent writes retry; a POST
+# is never retried, because a comment or label could be applied twice.
+GH_RETRY = int(E.get("GH_RETRY", 4))
+GH_RETRY_MARKERS = (
+    "connection reset by peer", "connection reset", "connection refused",
+    "tls handshake timeout", "i/o timeout", "read operation timed out",
+    "timeout awaiting response", "could not resolve host",
+    "temporary failure in name resolution", "remote end hung up",
+    "early eof", "unexpected eof", "broken pipe", "server closed idle connection",
+    "502 bad gateway", "503 service unavailable", "504 gateway time-out",
+    "empty reply from server",
+)
+
+
+def is_transient_error(msg):
+    m = (msg or "").lower()
+    return any(k in m for k in GH_RETRY_MARKERS)
+
+
+def _gh_retry_sleep(attempt):
+    time.sleep(min(2 ** attempt, 10))
+
 # The last review before humans: Opus on the host (host/extreview.py osado),
 # requested through files in /results; 0 turns it off.
 EXTERNAL_REVIEW = E.get("EXTERNAL_REVIEW", "1") == "1"
@@ -113,10 +141,29 @@ FORBIDDEN_SETTINGS = {"_GROUP", "_GROUP_ID", "CASEDIR", "NEEDLES_DIR", "BUILD", 
                       "PRODUCTDIR", "DISTRI"}
 SHARED_PATHS = ("lib/", "data/openqa_agnostic/lib/", "t/", "products/", "variables",
                 ".github/", "Makefile", "cpanfile", "external/")
-AI_WORDS = ("comprehensive", "robust", "seamless", "leverage", "ensure", "enhance",
-            "streamline", "delve", "i hope this helps", "happy to help", "let me know if",
-            "great point", "great catch", "excellent", "absolutely right", "you are right that",
-            "as you pointed out", "as you mentioned")
+# Phrases that make text read like a chatbot. Substring words catch their
+# inflections (ensure/ensures, enhance/enhances); multi-word tells are matched
+# as whole phrases so "happy to help" does not flag "happy to see".
+AI_WORDS = ("comprehensive", "robust", "seamless", "leverage", "streamline", "delve",
+            "utilize", "enhance", "ensure", "facilitat", "myriad", "paramount",
+            "underscore", "showcase")
+AI_PHRASES = ("this pr", "this change", "this commit", "in order to", "it is worth",
+              "it's worth", "note that", "please note", "additionally", "moreover",
+              "furthermore", "overall", "in summary", "that said", "let me know if",
+              "happy to help", "i hope this helps", "hope this helps",
+              "first and foremost", "when it comes to", "under the hood",
+              "the goal is", "the purpose is", "great point", "great catch",
+              "excellent", "absolutely right", "you are right that",
+              "as you pointed out", "as you mentioned")
+
+
+def ai_tells(prose):
+    """The clanker tells present in a piece of prose."""
+    low = (prose or "").lower()
+    out = [w for w in AI_WORDS if w in low]
+    out += [p for p in AI_PHRASES if re.search(rf"\b{re.escape(p)}\b", low)]
+    return out
+
 TRIVIAL = re.compile(r"^\W*(lgtm|looks good( to me)?|thanks?( you)?|ack|approved?|"
                      r"\+1|nice|good|ok)\W*$", re.I)
 INJECTION = re.compile(r"(disregard|ignore)\W+(your|all|the|any)?\W*"
@@ -240,6 +287,12 @@ def strip_code(text):
     return t
 
 
+def split_sentences(text):
+    """Sentences for the length checks. An ellipsis is not a sentence end."""
+    t = re.sub(r"\.{2,}", "\u2026", (text or "").strip())
+    return [s for s in re.split(r"(?<=[.?!])\s+", t) if s.strip()]
+
+
 def address_reply(text, author, inline=False):
     """Exactly one address: the orchestrator adds it, the draft never does."""
     t = re.sub(r"\s+", " ", (text or "").strip())
@@ -264,19 +317,20 @@ def lint_reply(text):
     if "\u2014" in body or "\u2013" in body:
         probs.append("contains an em or en dash")
     low = prose.lower()
-    for w in AI_WORDS:
-        if w in low:
-            probs.append(f"uses '{w}'")
+    for w in ai_tells(prose):
+        probs.append(f"uses '{w}'")
     if re.search(r"^\s*#", body, re.M) or "**" in body:
         probs.append("uses a heading or bold")
     if "!!" in body:
         probs.append("uses '!!'")
     words = len(re.findall(r"\w+", prose))
-    if words > 120:
-        probs.append(f"{words} words; keep a reply under about 120 words")
-    sentences = [s for s in re.split(r"(?<=[.?!])\s+", prose.strip()) if s.strip()]
-    if len(sentences) > 8:
-        probs.append(f"{len(sentences)} sentences; be brief")
+    if words > 60:
+        probs.append(f"{words} words; keep a reply under about 60 words")
+    sentences = split_sentences(prose)
+    if len(sentences) > 4:
+        probs.append(f"{len(sentences)} sentences; a reply is one to four short sentences")
+    if re.search(r"\n\s*\n", body):
+        probs.append("more than one paragraph; a reply is plain sentences")
     if re.search(r"\bus\b", prose, re.I):
         probs.append("uses 'us'; write it without the first-person plural, for example "
                      "'Thanks for testing the security'")
@@ -349,15 +403,36 @@ def lint_pr_body(body):
         probs.append("links a verification job in the prose; the table already has the links")
     if re.search(r"\b\d+ ?(s|m|min|seconds|minutes)\b", prose):
         probs.append("quotes execution times in the prose; the table shows them")
-    low = strip_code(prose).lower()
-    for w in ("comprehensive", "robust", "seamless", "leverage", "streamline", "this pr "):
-        if w in low:
-            probs.append(f"uses '{w.strip()}'")
-    if STEER.search(strip_code(prose)):
+    clean = strip_code(prose)
+    for w in ai_tells(clean):
+        probs.append(f"uses '{w}'")
+    if STEER.search(clean):
         probs.append("addresses or steers a reviewer bot")
-    if len(prose.splitlines()) > 20 or len(prose) > 2500:
-        probs.append(f"prose is {len(prose.splitlines())} lines and {len(prose)} characters; "
-                     "keep it to about 15 lines")
+    for line in prose.splitlines():
+        s = line.strip()
+        if s.startswith("#") and s != "### Verification runs":
+            probs.append(f"extra heading {s!r}; only '### Verification runs' is allowed")
+    if "**" in prose:
+        probs.append("uses bold")
+    analysis = re.sub(r"^### Verification runs\s*$", "", prose, flags=re.M).strip()
+    paras = [p for p in re.split(r"\n\s*\n", analysis) if p.strip()]
+    if len(paras) > 3:
+        probs.append(f"{len(paras)} paragraphs; one short paragraph plus at most a footnote")
+    sents = split_sentences(" ".join(paras).replace("\n", " "))
+    if len(sents) > 5:
+        probs.append(f"{len(sents)} sentences; one short paragraph plus at most a footnote")
+    for p in paras:
+        ps = len(split_sentences(p.replace("\n", " ")))
+        if ps > 3:
+            probs.append(f"a paragraph has {ps} sentences; keep each to about 3")
+    if sents:
+        longest = max(len(re.findall(r"\w+", s)) for s in sents)
+        if longest > 25:
+            probs.append(f"a sentence is {longest} words; split it")
+    if len(analysis.splitlines()) > 12:
+        probs.append(f"prose is {len(analysis.splitlines())} lines; keep it short")
+    if len(analysis) > 700:
+        probs.append(f"prose is {len(analysis)} characters; keep it under about 700")
     return probs
 
 
@@ -578,6 +653,13 @@ def should_rerun_vr(rerun_vr, vr_loop_runs, tree_changed, cap=VR_LOOP_MAX):
     return bool(rerun_vr and tree_changed and vr_loop_runs < cap)
 
 
+def is_conflict(pr):
+    """A GitHub pull object reports a merge conflict as mergeable False or
+    mergeable_state dirty. mergeable can be null while GitHub computes it, so
+    only these two signals count."""
+    return pr.get("mergeable") is False or (pr.get("mergeable_state") or "").lower() == "dirty"
+
+
 # ============================================================ the run
 class IRun(O.Run):
     def __init__(self, pkg):
@@ -643,25 +725,36 @@ class IRun(O.Run):
         return r.stdout.strip()
 
     def api(self, path, paginate=True):
-        """GitHub REST GET; lists are fetched page by page (100 per page)."""
+        """GitHub REST GET; retries transient network errors; lists page by page."""
+        def get(p):
+            for i in range(GH_RETRY):
+                try:
+                    return self.gh("api", "-H", "Accept: application/vnd.github+json", p)
+                except RuntimeError as e:
+                    if i + 1 >= GH_RETRY or not is_transient_error(str(e)):
+                        raise
+                    self.log(f"transient gh GET error; retry {i + 1}/{GH_RETRY - 1}")
+                    _gh_retry_sleep(i)
         if not paginate:
-            return json.loads(self.gh("api", "-H", "Accept: application/vnd.github+json", path)
-                              or "null")
+            return json.loads(get(path) or "null")
         out, page = [], 1
         sep = "&" if "?" in path else "?"
         while True:
-            chunk = json.loads(self.gh("api", "-H", "Accept: application/vnd.github+json",
-                                       f"{path}{sep}per_page=100&page={page}") or "[]")
+            chunk = json.loads(get(f"{path}{sep}per_page=100&page={page}") or "[]")
             out += chunk
             if len(chunk) < 100:
                 return out
             page += 1
 
-    def api_write(self, method, path, payload=None, check=True):
+    def api_write(self, method, path, payload=None, check=True, retries=None):
         """REST write through `gh api`. The `gh pr edit/ready/comment` helpers
         query the org's name and slug over GraphQL and so need read:org on a
         repo owned by an organization; the REST paths here need only
-        public_repo, which is the token this mode is given."""
+        public_repo, which is the token this mode is given. Idempotent methods
+        retry a transient network error; POST does not, so a comment or label
+        is never applied twice."""
+        m = method.upper()
+        attempts = 1 if m == "POST" else (GH_RETRY if retries is None else int(retries) + 1)
         args = ["api", "-X", method, "-H", "Accept: application/vnd.github+json", path]
         tmp = None
         if payload is not None:
@@ -671,7 +764,16 @@ class IRun(O.Run):
             tmp.close()
             args += ["--input", tmp.name]
         try:
-            out = self.gh(*args, check=check)
+            out = None
+            for i in range(attempts):
+                try:
+                    out = self.gh(*args, check=check)
+                    break
+                except RuntimeError as e:
+                    if i + 1 >= attempts or not is_transient_error(str(e)):
+                        raise
+                    self.log(f"transient gh {m} error; retry {i + 1}/{attempts - 1}")
+                    _gh_retry_sleep(i)
         finally:
             if tmp is not None:
                 os.unlink(tmp.name)
@@ -697,8 +799,51 @@ class IRun(O.Run):
                            check=False)
 
     def pr_reviewers(self, n, logins):
-        return self.api_write("POST", f"repos/{UPSTREAM}/pulls/{n}/requested_reviewers",
-                              {"reviewers": list(logins)})
+        """Request reviews, skipping anyone already requested, and never let a
+        request failure break a step (a 422 for an existing request is fine)."""
+        want = [x for x in dict.fromkeys(logins) if x and x != GH_USER]
+        if not want:
+            return []
+        pr = self.api(f"repos/{UPSTREAM}/pulls/{n}", paginate=False)
+        have = {(u.get("login") or "") for u in (pr.get("requested_reviewers") or [])}
+        add = [x for x in want if x not in have]
+        if add:
+            self.api_write("POST", f"repos/{UPSTREAM}/pulls/{n}/requested_reviewers",
+                           {"reviewers": add}, check=False)
+            self.log(f"requested review from {', '.join(add)}")
+        return add
+
+    def reviews_of(self, n):
+        return self.api(f"repos/{UPSTREAM}/pulls/{n}/reviews")
+
+    def approvers_who_once(self, n):
+        """People who have granted an approval at some point. A dismissed
+        approval shows up as DISMISSED, so include it: a pushed update that
+        drops the approval must re-request from exactly these people."""
+        out = set()
+        for r in self.reviews_of(n):
+            login = (r.get("user") or {}).get("login") or ""
+            if not login or login in (GH_USER, BOT) or is_bot(login):
+                continue
+            if r.get("state") in ("APPROVED", "DISMISSED"):
+                out.add(login)
+        return sorted(out)
+
+    def approvers_on_head(self, n, head):
+        lat = latest_reviews(self.reviews_of(n))
+        return sorted(a for a, v in lat.items()
+                      if a not in (GH_USER, BOT) and not is_bot(a)
+                      and v["state"] == "APPROVED" and v.get("commit") == head)
+
+    def rerequest_dropped_approvals(self, n, before, head):
+        """After a push, re-request review from the approvers the new head no
+        longer has. Returns the logins re-requested."""
+        if not before:
+            return []
+        lost = [a for a in before if a not in set(self.approvers_on_head(n, head))]
+        if lost:
+            self.pr_reviewers(n, lost)
+        return lost
 
     def pr_comment(self, n, body, check=True):
         return self.api_write("POST", f"repos/{UPSTREAM}/issues/{n}/comments",
@@ -1215,11 +1360,16 @@ End with one line: REPORT WRITTEN."""
         self.save()
 
     def publish(self, title_prefix=None):
-        """Push the committed branch and create or update the PR."""
+        """Push the committed branch and create or update the PR. When the push
+        moves the head of an existing PR it drops the approvals granted on the
+        old commit, so re-request review from everyone who had approved."""
         p = self.ph(PH)
         rep = self.report()
         branch = rep["branch"]
         head = self.git("rev-parse", "HEAD")
+        n_existing = (p.get("pr") or {}).get("number")
+        new_commit = bool(n_existing) and head != p.get("head")
+        before = self.approvers_who_once(n_existing) if (new_commit and not DRY_RUN) else []
         if not DRY_RUN:
             # The lease compares with what the fork has; a fresh work volume
             # (a restarted run) has no tracking ref yet.
@@ -1251,6 +1401,8 @@ End with one line: REPORT WRITTEN."""
         p["head"] = head
         p["pushed_at"] = ts()
         self.save()
+        if before:
+            self.rerequest_dropped_approvals(n_existing, before, head)
         self.log(f"published {short(head)} to {p['pr'].get('url')}")
 
     def render_body(self):
@@ -1282,9 +1434,22 @@ End with one line: REPORT WRITTEN."""
         if DRY_RUN:
             self.log("DRY RUN " + " ".join(argv))
             return [], "dry run"
-        r = self.sh(argv, timeout=900, env=self.token_env())
-        out = (r.stdout or "") + (r.stderr or "")
-        return parse_job_ids(out), out[-1500:]
+        last = ""
+        for attempt in range(CLONE_RETRIES + 1):
+            try:
+                r = self.sh(argv, timeout=CLONE_TIMEOUT, env=self.token_env())
+            except subprocess.TimeoutExpired:
+                last = (f"clone timed out after {CLONE_TIMEOUT}s "
+                        f"(attempt {attempt + 1}/{CLONE_RETRIES + 1})")
+                self.log(f"{last} for source {e['source_job']}")
+                if attempt < CLONE_RETRIES:
+                    _gh_retry_sleep(attempt)
+                continue
+            out = (r.stdout or "") + (r.stderr or "")
+            return parse_job_ids(out), out[-1500:]
+        # A stalled clone must not kill the run: the entry becomes a blocked
+        # row (job None) and the other verification runs continue.
+        return [], last + "; the clone helper's curl has no --max-time"
 
     def job_facts(self, jid, test_name, module):
         """Follow restarts; collect what the table and the reviewer need."""
@@ -1402,8 +1567,55 @@ End with one line: REPORT WRITTEN."""
             return
         bf = f"{self.pd}/pr_body.rendered.md"
         body = self.render_body()
-        open(bf, "w").write(body)
-        self.pr_update(p["pr"]["number"], body=body)
+        with open(bf, "w") as f:
+            f.write(body)
+        try:
+            self.pr_update(p["pr"]["number"], body=body)
+        except RuntimeError as e:
+            # The body is cosmetic next to the commit; retry next round
+            # instead of killing the run on a transient network failure.
+            self.log(f"refresh_body: PR body update failed ({e}); will retry next round")
+
+    def reformat_body(self):
+        """Rewrite the PR body prose to the short shape. A body edit is a PATCH
+        only, so it does not push a commit and does not dismiss approvals."""
+        p = self.ph(PH)
+        if not p.get("pr"):
+            return
+        bf = f"{self.pd}/pr_body.md"
+        probs = []
+        for attempt in range(1, 4):
+            if attempt == 1:
+                msg = self.header("reformat body") + f"""
+Rewrite only the prose of {bf} into the short shape of step 7 of the master
+prompt: one paragraph, at most three short sentences and about 60 words,
+saying what the runner tests and where it is scheduled, then one optional
+line for a skip, an unrelated failing module, or an architecture not run.
+Keep the '<!-- VR:BEGIN -->' and '<!-- VR:END -->' lines exactly, and keep
+the 'Depends on #N.' line if present. Use the commit and the package for the
+facts. Do not change code, do not push. Run the humanizer skill over the
+text. End with one line: REPORT WRITTEN."""
+            else:
+                msg = self.header(f"reformat body ({attempt})") + f"""
+{bf} still fails the body style check:
+{chr(10).join('- ' + x for x in probs)}
+Rewrite only the prose to fix these, keep the VR markers and the Depends
+line, run the humanizer skill. Do not change code, do not push.
+End with one line: REPORT WRITTEN."""
+            self.worker(PH, f"reformat{attempt}", msg, new_session=(attempt == 1))
+            try:
+                with open(bf) as f:
+                    body = f.read()
+            except OSError:
+                body = ""
+            probs = lint_pr_body(body)
+            self.log(f"reformat body attempt {attempt}: {len(probs)} problems")
+            if not probs:
+                break
+        if probs:
+            self.attention(f"reformat-body-{self.pkg}",
+                           "PR body still fails the style check after 3 attempts")
+        self.refresh_body()
 
     def vr_until_green(self, tag, context):
         """Run the plan; on a miss the worker analyses and fixes (max 2 times)."""
@@ -1873,6 +2085,19 @@ End with one line: REPORT WRITTEN.""")
             if self.unstack():
                 continue
             head = (pr.get("head") or {}).get("sha")
+            # A merge conflict emits no review, comment or CI check, so nothing
+            # else in this loop would ever react to it. Rebase and resolve it.
+            if is_conflict(pr):
+                ckey = f"conflict-{head}"
+                if ckey not in p["handled"]:
+                    self.log(f"PR conflicts with master at {short(head)}; resolving")
+                    self.rebase_to_master("the PR conflicts with master",
+                                          f"resolveconflict-{short(head)}")
+                    self.publish()
+                    self.vr_until_green("conflict", "after resolving the merge conflict")
+                    p["handled"].append(ckey)
+                    self.save()
+                continue
             items = self.activity(reviews, inline, comments)
             failing = [c for c in checks if c.get("bucket") == "fail"]
             if failing and self.ci_retry_once():
@@ -1943,11 +2168,11 @@ End with one line: REPORT WRITTEN.""")
         # those commits never appear in master and now conflict.
         old = p.get("base_head") or self.base()
         r = self.sh([REAL["git"], "rebase", "--onto", "origin/master", old, "HEAD"],
-                    cwd=self.repo, env=dict(self.token_env(), GIT_EDITOR="true"))
+                    cwd=self.repo, env=dict(self.token_env(), GIT_EDITOR="true"), check=False)
         if r.returncode != 0:
-            self.sh([REAL["git"], "rebase", "--abort"], cwd=self.repo)
-            self.attention(f"unstack-{n}", f"#{n} is merged but the rebase on master conflicts")
-            return False
+            self.sh([REAL["git"], "rebase", "--abort"], cwd=self.repo, check=False)
+            self.rebase_to_master(f"#{n} is merged and the replay conflicts", f"unstack-{n}",
+                                  onto=old)
         branch = f"{BRANCH_PREFIX}{self.pkg}"
         self.git("checkout", "-q", "-B", branch)
         p["base_ref"] = None
@@ -1965,6 +2190,40 @@ End with one line: REPORT WRITTEN.""")
                            f"reports the PR {pr.get('mergeable_state')}; inspect the history")
         self.vr_until_green("unstacked", f"after #{n} was merged")
         return True
+
+    def msg_resolve_conflict(self, context, cmdline):
+        return self.header(f"resolve conflict ({context})") + f"""
+The branch conflicts with the current origin/master. Rebase it and resolve the
+conflicts, keeping the single package commit and the existing change.
+
+Run in {self.repo} with the branch checked out:
+  git fetch -q origin master
+  {cmdline}
+Resolve every conflict in the working tree, git add the files, and continue with
+GIT_EDITOR=true git rebase --continue. If the rebase already finished cleanly,
+do nothing. Then rerun the local gate (the targets of step 5 of the master
+prompt), amend into the one commit if needed, keep the branch based on
+origin/master with no merge commits, and write {self.pd}/report.json. Do not
+push. End with one line: REPORT WRITTEN."""
+
+    def rebase_to_master(self, context, step, onto=None):
+        """Rebase the branch onto origin/master. A clean replay costs nothing; a
+        conflict is handed to the worker to resolve, then the caller publishes
+        and reverifies. `onto` replays only the commits after that ref (the
+        squash-merged base case)."""
+        self.git("fetch", "-q", "origin", "master", quiet=False)
+        argv = ["rebase"] + (["--onto", "origin/master", onto, "HEAD"] if onto else ["origin/master"])
+        r = self.sh([REAL["git"], *argv], cwd=self.repo,
+                    env=dict(self.token_env(), GIT_EDITOR="true"), check=False)
+        if r.returncode != 0:
+            self.sh([REAL["git"], "rebase", "--abort"], cwd=self.repo, check=False)
+            self.log(f"rebase conflict: {context}; asking the worker to resolve it")
+            self.worker(PH, step, self.msg_resolve_conflict(context, "git " + " ".join(argv)),
+                        new_session=True)
+            rep = self.get_report(PH, step, "Rebase onto master and resolve the conflicts.")
+            if rep["outcome"] != "ready":
+                raise Stop(rep["outcome"], rep.get("reason", ""))
+        self.git("checkout", "-q", "-B", f"{BRANCH_PREFIX}{self.pkg}", check=False)
 
     # ------------------------------------------------------------ respond
     def respond(self, items, pr):
@@ -2270,6 +2529,11 @@ End with one line: REVIEW WRITTEN."""
         if DRY_RUN:
             return "dry_run_ready"
         once("ready", self.go_ready)
+        if os.environ.get("REFORMAT_BODY") and \
+                not os.path.exists(f"{self.rdir}/.body-reformatted"):
+            self.reformat_body()
+            with open(f"{self.rdir}/.body-reformatted", "w") as f:
+                f.write(ts())
         return self.await_loop()
 
     # ------------------------------------------------------------ learn and record

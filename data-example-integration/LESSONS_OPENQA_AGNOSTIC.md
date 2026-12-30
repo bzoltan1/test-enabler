@@ -585,3 +585,22 @@ For whoever maintains the orchestrator (not osado test rules):
   `libavif` (merged), so the watcher did nothing while json-c and libexif
   died as `error`. The watcher reads the file once at startup; edit it,
   then restart the watcher (`host/integration.sh watch`).
+
+## A stalled clone must not kill the run (2026-12-30)
+
+- `openqa-clone-custom-git-refspec` calls `curl` without `--max-time`, so
+  one stalled connection hangs until the caller's process timeout. The
+  opus run (#27779) hung on the i586 source 6434578 at 05:37 and the old
+  900 s timeout killed the whole run as `error`, leaving the PR unreviewed
+  (`review_round: 0`) after four clones had already created jobs
+  (6438408-6438411). It was a transient stall, not an outage: the same
+  source had cloned for four earlier plans, and both the GitHub and o3
+  endpoints answered in under a second afterwards, from the host and from
+  a container. `clone()` now bounds each attempt with `CLONE_TIMEOUT`
+  (180 s), retries `CLONE_RETRIES` (1) times, and on a repeated timeout
+  records the entry with `job=None` (a blocked row) so the other runs and
+  the review continue.
+- Re-check the per-arch asset repo before adding a row (I013). opus
+  ppc64le 6438411 failed because the Build20261227 repo is gone (404 for
+  `repodata/repomd.xml`); Snapshot20261228 and 20261229 serve the RPMs.
+  Re-picked the ppc64le source to 6438245 (Build20261229).
