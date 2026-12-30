@@ -4,3 +4,6 @@ gstreamer-plugins-base  # gstreamer: skipped for now (2026-12-26)
 gstreamer-devtools  # gstreamer: skipped for now (2026-12-26)
 gstreamer-editing-services  # gstreamer: skipped for now (2026-12-26)
 libavif  # covered by the template PR #27742 (console/oqa_agnostic/libavif)
+libbsd  # deprioritised by the owner 2026-12-30 in favour of libjansson/libsearpc/gimp-plugin-resynthesizer
+virt-what  # deprioritised by the owner 2026-12-30
+nbd  # deprioritised by the owner 2026-12-30

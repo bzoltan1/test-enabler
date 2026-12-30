@@ -8,6 +8,6 @@ opus
 protobuf-c
 taglib
 openconnect-tests
-libbsd
-virt-what
-nbd
+libjansson
+libsearpc
+gimp-plugin-resynthesizer
