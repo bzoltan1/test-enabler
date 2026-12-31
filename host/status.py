@@ -224,7 +224,6 @@ def main():
             d = cache[n]
             r["talk"] = "-" if not d else (f"{d[0]}" if not d[1] else f"{d[0]} ({d[1]} new)")
             r["appr"] = "-" if not d else f"{d[2]}/{WANTED}"
-            r["pr"] = f"#{n}"
     if integration:
         sw = max(len("stage"), *(len(r["stage"]) for r in rows))
         prw = max(len("pr"), *(len(r["pr"]) for r in rows))
