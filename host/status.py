@@ -211,6 +211,7 @@ def main():
                              r["sort"], r["pkg"]))
     pw = max(len(r["pkg"]) for r in rows)
     ow = max(len(r["outcome"]) for r in rows)
+    dw = max(len("age"), *(len(r["dur"]) for r in rows))
     integration = MODE == "integration"
     if integration:
         cache = {}
@@ -223,19 +224,22 @@ def main():
             d = cache[n]
             r["talk"] = "-" if not d else (f"{d[0]}" if not d[1] else f"{d[0]} ({d[1]} new)")
             r["appr"] = "-" if not d else f"{d[2]}/{WANTED}"
+            r["pr"] = f"#{n}"
     if integration:
         sw = max(len("stage"), *(len(r["stage"]) for r in rows))
         prw = max(len("pr"), *(len(r["pr"]) for r in rows))
         tw = max(len("comments"), *(len(r.get("talk", "-")) for r in rows))
         aw = max(len("approvals"), *(len(r.get("appr", "-")) for r in rows))
-        print(f'{"package":<{pw}}  {"outcome":<{ow}}  {"done":<10}  {"age":<5}  '
-              f'{"stage":<{sw}}  {"pr":<{prw}}  {"comments":<{tw}}  {"approvals":<{aw}}  calls')
-        print(f'{"-" * pw}  {"-" * ow}  {"-" * 10}  {"-" * 5}  '
-              f'{"-" * sw}  {"-" * prw}  {"-" * tw}  {"-" * aw}  {"-" * 5}')
+        cw = max(len("calls"), *(len(f'calls={r["calls"]}') for r in rows))
+        print(f'{"package":<{pw}}  {"outcome":<{ow}}  {"done":<10}  {"age":<{dw}}  '
+              f'{"stage":<{sw}}  {"pr":<{prw}}  {"comments":<{tw}}  {"approvals":<{aw}}  '
+              f'{"calls":<{cw}}')
+        print(f'{"-" * pw}  {"-" * ow}  {"-" * 10}  {"-" * dw}  '
+              f'{"-" * sw}  {"-" * prw}  {"-" * tw}  {"-" * aw}  {"-" * cw}')
     else:
-        print(f'{"package":<{pw}}  {"outcome":<{ow}}  {"done":<10}  {"age":<5}  '
+        print(f'{"package":<{pw}}  {"outcome":<{ow}}  {"done":<10}  {"age":<{dw}}  '
               "factory phase | sle phase  calls")
-        print(f'{"-" * pw}  {"-" * ow}  {"-" * 10}  {"-" * 5}  {"-" * 13}   {"-" * 9}  {"-" * 5}')
+        print(f'{"-" * pw}  {"-" * ow}  {"-" * 10}  {"-" * dw}  {"-" * 13}   {"-" * 9}  {"-" * 5}')
     last = None
     for r in rows:
         grp = "done" if not r["running"] else ("running" if r["alive"] else "stopped")
@@ -245,11 +249,11 @@ def main():
                   else "stopped / interrupted (no running container)")
         last = grp
         if integration:
-            print(f'{r["pkg"]:<{pw}}  {r["outcome"]:<{ow}}  {r["day"]:<10}  {r["dur"]:<5}  '
+            print(f'{r["pkg"]:<{pw}}  {r["outcome"]:<{ow}}  {r["day"]:<10}  {r["dur"]:<{dw}}  '
                   f'{r["stage"]:<{sw}}  {r["pr"]:<{prw}}  {r.get("talk", "-"):<{tw}}  '
-                  f'{r.get("appr", "-"):<{aw}}  calls={r["calls"]}')
+                  f'{r.get("appr", "-"):<{aw}}  {f"calls={r["calls"]}":<{cw}}')
         else:
-            print(f'{r["pkg"]:<{pw}}  {r["outcome"]:<{ow}}  {r["day"]:<10}  {r["dur"]:<5}  '
+            print(f'{r["pkg"]:<{pw}}  {r["outcome"]:<{ow}}  {r["day"]:<10}  {r["dur"]:<{dw}}  '
                   f'{r["factory"]} | {r["sle"]}  calls={r["calls"]}')
 
 
