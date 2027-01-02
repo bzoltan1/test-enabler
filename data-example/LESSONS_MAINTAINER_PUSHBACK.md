@@ -78,3 +78,32 @@ every inherited target, including blocked and unresolvable ones, is what
 kept the grub2 container busy for 23 hours. A per-target grace, a churn
 limit and a build observation deadline belong in the orchestrator, not in
 the worker's patience.
+
+## A maintainer's "the test is a relic" is a technical finding (ethtool, SR 1401625)
+
+The ethtool request added `%check` with `make check`, which runs only
+`test-cmdline`: it feeds a small, old table of command lines to the parser and
+checks that each is accepted or rejected, not that it is interpreted
+correctly. Michal Kubecek declined on exactly that ground, the test is a
+historical relic, running it would only give the impression of testing, and
+he was writing a real selftest framework. The reopen argued process ("a
+package that ships a test target should run it in %check") and offered a spec
+comment stating the limits, but the diff carried no comment, and the request
+was declined again months later with "no further comment was made".
+
+Rules:
+
+- When a maintainer says the upstream test checks nothing meaningful, treat it
+  as a technical finding. Name a concrete command line or behaviour it would
+  not catch. If you cannot, accept the decline and mark the package declined;
+  do not reopen to tick a box.
+- Put every promised change in the diff before submitting. A caveat comment
+  promised in the request message but absent from the spec is a miss, and it
+  is the first thing the maintainer reads.
+- Do not let a request sit for months. OBS staging-bot reminders are not a
+  reply. Withdraw it, or update the content and answer the maintainer; a stale
+  request is declined as "no further comment was made".
+- Revisit only when a better test exists. As of ethtool 7.2 upstream still
+  ships only test-cmdline and test-features; the new framework has not landed,
+  so there is nothing new to propose yet. The devel package still has no
+  %check.
